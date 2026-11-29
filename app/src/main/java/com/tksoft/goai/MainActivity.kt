@@ -515,12 +515,14 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
             BackHandler { showMenu = false }
             FullScreenMenu(onClose = { showMenu = false }) {
                 val ready = vm.engineStatus == EngineStatus.Ready && !vm.thinking
+                // OGS の対局中は、対局に使わない項目 (解析・棋譜の操作・書き出しなど) を薄くして押せなくする
+                val free = vm.ogsGame == null
                 // OGS (online-go.com) で人と対局する。ログインしていなければログイン画面、していればすぐ相手を探す
-                MenuItem(Icons.Outlined.Public, text = { Text(stringResource(R.string.ogs_play)) }) {
+                MenuItem(Icons.Outlined.Public, text = { Text(stringResource(R.string.ogs_play)) }, enabled = free) {
                     showMenu = false
                     vm.onOgsPlay()
                 }
-                MenuItem(Icons.Outlined.Tune, text = { Text(stringResource(R.string.ogs_match_settings)) }) {
+                MenuItem(Icons.Outlined.Tune, text = { Text(stringResource(R.string.ogs_match_settings)) }, enabled = free) {
                     showMenu = false
                     showOgsSettings = true
                 }
@@ -532,6 +534,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(
                     { Icon(painterResource(if (vm.analyzing && !vm.autoAnalyzing) R.drawable.stop_circle_24px else R.drawable.network_intelligence_24px), null) },
                     text = { Text(stringResource(if (vm.analyzing && !vm.autoAnalyzing) R.string.menu_stop_analysis else R.string.action_analyze)) },
+                    enabled = free,
                 ) {
                     showMenu = false
                     vm.onAnalyzeButton()
@@ -539,22 +542,28 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(
                     { Icon(if (vm.autoAnalyzing) painterResource(R.drawable.stop_circle_24px) else rememberVectorPainter(Icons.Outlined.FastForward), null) },
                     text = { Text(stringResource(if (vm.autoAnalyzing) R.string.menu_stop_analyze_all else R.string.action_analyze_all)) },
+                    enabled = free,
                 ) {
                     showMenu = false
                     vm.onAutoAnalyzeButton()
                 }
-                MenuItem({ Icon(painterResource(R.drawable.undo_24px), null) }, text = { Text(stringResource(R.string.menu_main_line)) }) {
+                MenuItem({ Icon(painterResource(R.drawable.undo_24px), null) }, text = { Text(stringResource(R.string.menu_main_line)) }, enabled = free) {
                     showMenu = false
                     vm.goToMainLine()
                 }
-                MenuItem(Icons.Outlined.RestartAlt, text = { Text(stringResource(R.string.menu_reset)) }) {
+                MenuItem(Icons.Outlined.RestartAlt, text = { Text(stringResource(R.string.menu_reset)) }, enabled = free) {
                     showMenu = false
                     vm.reset()
+                }
+                // 囲碁ではパスが着手の1つなので、盤上に置く手と同じく打てるときだけ
+                MenuItem(Icons.Outlined.SkipNext, text = { Text(stringResource(R.string.pass)) }, enabled = vm.canPlay) {
+                    showMenu = false
+                    vm.pass()
                 }
                 MenuItem(
                     Icons.AutoMirrored.Outlined.Backspace,
                     text = { Text(stringResource(R.string.menu_delete_last_move)) },
-                    enabled = vm.canDeleteLastMove,
+                    enabled = free && vm.canDeleteLastMove,
                 ) {
                     showMenu = false
                     vm.deleteLastMove()
@@ -562,7 +571,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(
                     Icons.Outlined.ContentCut,
                     text = { Text(stringResource(R.string.menu_delete_branches)) },
-                    enabled = vm.canDeleteBranches,
+                    enabled = free && vm.canDeleteBranches,
                 ) {
                     showMenu = false
                     vm.deleteBranches()
@@ -570,18 +579,18 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(
                     Icons.Outlined.RestoreFromTrash,
                     text = { Text(stringResource(R.string.menu_undo_delete)) },
-                    enabled = vm.canUndoDelete,
+                    enabled = free && vm.canUndoDelete,
                 ) {
                     showMenu = false
                     vm.undoDelete()
                 }
-                MenuItem(Icons.Outlined.ContentCopy, text = { Text(stringResource(R.string.menu_copy_sgf)) }) {
+                MenuItem(Icons.Outlined.ContentCopy, text = { Text(stringResource(R.string.menu_copy_sgf)) }, enabled = free) {
                     showMenu = false
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("SGF", vm.toSgf()))
                     vm.message = context.getString(R.string.copied)
                 }
-                MenuItem(Icons.Outlined.Share, text = { Text(stringResource(R.string.menu_share_sgf)) }) {
+                MenuItem(Icons.Outlined.Share, text = { Text(stringResource(R.string.menu_share_sgf)) }, enabled = free) {
                     showMenu = false
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "application/x-go-sgf"
@@ -590,20 +599,15 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     }
                     context.startActivity(Intent.createChooser(send, null))
                 }
-                MenuItem({ MarkIcon(Stone.BLACK) }, text = { Text(stringResource(R.string.menu_play_black)) }) {
+                MenuItem({ MarkIcon(Stone.BLACK) }, text = { Text(stringResource(R.string.menu_play_black)) }, enabled = free) {
                     showMenu = false
                     if (ready) vm.playAs(Stone.BLACK)
                 }
-                MenuItem({ MarkIcon(Stone.WHITE) }, text = { Text(stringResource(R.string.menu_play_white)) }) {
+                MenuItem({ MarkIcon(Stone.WHITE) }, text = { Text(stringResource(R.string.menu_play_white)) }, enabled = free) {
                     showMenu = false
                     if (ready) vm.playAs(Stone.WHITE)
                 }
-                // 囲碁ではパスが着手の1つなので、盤上に置く手と同じく打てるときだけ
-                MenuItem(Icons.Outlined.SkipNext, text = { Text(stringResource(R.string.pass)) }) {
-                    showMenu = false
-                    vm.pass()
-                }
-                MenuItem(Icons.Outlined.Calculate, text = { Text(stringResource(R.string.menu_judge)) }) {
+                MenuItem(Icons.Outlined.Calculate, text = { Text(stringResource(R.string.menu_judge)) }, enabled = free) {
                     showMenu = false
                     vm.judge()
                 }
@@ -614,16 +618,16 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                         if (vm.ogsGame != null) confirmOgsResign = true else vm.resign()
                     }
                 }
-                MenuItem(Icons.Outlined.History, text = { Text(stringResource(R.string.menu_history)) }) {
+                MenuItem(Icons.Outlined.History, text = { Text(stringResource(R.string.menu_history)) }, enabled = free) {
                     showMenu = false
                     showHistory = true
                 }
-                MenuItem(Icons.Outlined.Upload, text = { Text(stringResource(R.string.menu_export_all_history)) }) {
+                MenuItem(Icons.Outlined.Upload, text = { Text(stringResource(R.string.menu_export_all_history)) }, enabled = free) {
                     val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
                     exportKifuLauncher.launch("go_kifu_$ts.zip")
                     showMenu = false
                 }
-                MenuItem(Icons.Outlined.Download, text = { Text(stringResource(R.string.menu_import_history)) }) {
+                MenuItem(Icons.Outlined.Download, text = { Text(stringResource(R.string.menu_import_history)) }, enabled = free) {
                     showImportChooser = true
                     showMenu = false
                 }
