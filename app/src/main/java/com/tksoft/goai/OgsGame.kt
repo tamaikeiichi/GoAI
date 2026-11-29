@@ -93,16 +93,12 @@ class OgsGame(val id: Long) {
 
     /**
      * 整地の残り時間 [秒]。この時間が過ぎると、今の死に石の判定で終局する。
-     * OGS のサイトと同じく clock の stone_removal_expiration (なければ、整地で止まっている時計の expiration) から出す。
-     * 整地中でないか、時刻が来ていなければ null
+     * clock の stone_removal_expiration から出す。expiration は対局者の持ち時間の期限で整地の期限とは違う
+     * (持ち時間の残りが出てしまう) ので使わない。整地中でないか、期限が来ていなければ null
      */
     fun stoneRemovalLeft(now: Long): Double? {
         if (phase != OgsPhase.STONE_REMOVAL) return null
-        val c = clock ?: return null
-        val exp = c.optLong("stone_removal_expiration", 0L).takeIf { it > 0 }
-            ?: c.optJSONObject("pause")?.optJSONObject("pause_control")?.takeIf { it.has("stone-removal") }
-                ?.let { c.optLong("expiration", 0L).takeIf { e -> e > 0 } }
-            ?: return null
+        val exp = clock?.optLong("stone_removal_expiration", 0L)?.takeIf { it > 0 } ?: return null
         return ((exp - now).coerceAtLeast(0L)) / 1000.0
     }
 }

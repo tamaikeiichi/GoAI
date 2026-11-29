@@ -494,16 +494,6 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
             OgsReconnectingBanner(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp))
         }
 
-        // OGS の整地: 死に石をタップで選び、同意する
-        if (vm.ogsGame?.phase == OgsPhase.STONE_REMOVAL && vm.ogsGame?.myColor != null) {
-            OgsStoneRemovalCard(
-                secondsLeft = vm.ogsStoneRemovalLeft(),
-                onAccept = vm::ogsAcceptRemoved,
-                onResume = vm::ogsRejectRemoved,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 48.dp),
-            )
-        }
-
 
         // Gemini アプリのように、左から画面全体にせり出すメニュー。右上の × か左へのスワイプで閉じる
         AnimatedVisibility(
@@ -1219,6 +1209,16 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
                 vm.onBoardTap(target.first, target.second)
             }
         }
+        // OGS の整地: 死に石をタップで選び、同意する。盤に重ならないよう盤のすぐ下に出す
+        if (vm.ogsGame?.phase == OgsPhase.STONE_REMOVAL && vm.ogsGame?.myColor != null) {
+            BelowBoardPopup {
+                OgsStoneRemovalCard(
+                    secondsLeft = vm.ogsStoneRemovalLeft(),
+                    onAccept = vm::ogsAcceptRemoved,
+                    onResume = vm::ogsRejectRemoved,
+                )
+            }
+        }
         // 読み込み中は bottomBar のボタン (「準備中」) で分かるので、盤には起動に失敗したときだけ出す
         when (val s = vm.engineStatus) {
             is EngineStatus.Error -> Text(
@@ -1231,12 +1231,27 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
     }
 }
 
+/** 「決定」で打つときの決定ボタン。盤のすぐ下に出す */
+@Composable
+private fun ConfirmMovePopup(onConfirm: () -> Unit) {
+    BelowBoardPopup {
+        Button(
+            onClick = onConfirm,
+            // 盤に重なっても下の石が透けて見えるよう、少し半透明にする (影は透けて汚く見えるので付けない)
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 12.dp),
+        ) {
+            Text(stringResource(R.string.confirm_move), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
 /**
- * 「決定」で打つときの決定ボタン。盤のすぐ下に出す。画面の下に収まらなければ、上へずらして盤に重ねる
+ * 盤のすぐ下に、盤と同じ真ん中に揃えて出す Popup。画面の下に収まらなければ、上へずらして盤に重ねる
  * (Popup の窓は画面の中に押し込まれる)
  */
 @Composable
-private fun ConfirmMovePopup(onConfirm: () -> Unit) {
+private fun BelowBoardPopup(content: @Composable () -> Unit) {
     val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
     val position = remember(gap) {
         object : PopupPositionProvider {
@@ -1249,16 +1264,7 @@ private fun ConfirmMovePopup(onConfirm: () -> Unit) {
             }
         }
     }
-    Popup(popupPositionProvider = position) {
-        Button(
-            onClick = onConfirm,
-            // 盤に重なっても下の石が透けて見えるよう、少し半透明にする (影は透けて汚く見えるので付けない)
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)),
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 12.dp),
-        ) {
-            Text(stringResource(R.string.confirm_move), style = MaterialTheme.typography.titleMedium)
-        }
-    }
+    Popup(popupPositionProvider = position, content = content)
 }
 
 /** 読み筋で、石が取られた後に同じ点へ打った手 (盤上に番号を書けない手) を盤の外に書く */

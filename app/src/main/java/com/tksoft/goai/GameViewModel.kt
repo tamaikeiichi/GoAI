@@ -1243,8 +1243,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                         val phase = OgsPhase.of(data as? String)
                         if (phase != OgsPhase.STONE_REMOVAL) g.removed = emptySet()
                         g.phase = phase
-                        // 終局したら、結果の入った gamedata をもらい直す
-                        if (phase == OgsPhase.FINISHED) sendGameConnect(g.id)
+                        // 整地に入ったら整地の期限の入った時計を、終局したら結果の入った gamedata をもらい直す
+                        if (phase == OgsPhase.STONE_REMOVAL || phase == OgsPhase.FINISHED) sendGameConnect(g.id)
                     }
                     "removed_stones" -> (data as? JSONObject)?.let { onOgsRemovedStones(g, it) }
                     "removed_stones_accepted" -> (data as? JSONObject)?.let { obj ->
@@ -1359,6 +1359,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
 
     private fun onOgsClock(g: OgsGame, obj: JSONObject) {
         g.clock = obj
+        if (g.phase == OgsPhase.STONE_REMOVAL) Log.d("GoAI", "OGS stone removal clock: $obj (server now ${ogs.serverNow()})")
         g.currentPlayerId = obj.optLong("current_player", g.currentPlayerId)
     }
 

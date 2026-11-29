@@ -273,7 +273,7 @@ private fun RankDiffSlider(label: String, value: Int, onChange: (Int) -> Unit) {
     )
 }
 
-/** 整地中に盤の上に出すカード: 死に石をタップで選び、同意するか対局に戻る */
+/** 整地中に盤の下に出すカード: 死に石をタップで選び、同意するか対局に戻る */
 @Composable
 fun OgsStoneRemovalCard(
     secondsLeft: Double?,
@@ -282,7 +282,7 @@ fun OgsStoneRemovalCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.padding(16.dp),
+        modifier = modifier.padding(horizontal = 16.dp),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 4.dp,
