@@ -980,7 +980,46 @@ private fun BoardArea(vm: GameViewModel, boardModifier: Modifier, onBoardBounds:
     // 盤の左下 (下の対局者の表示の左の空き) に、使っているルールを小さく書く
     Box(modifier = Modifier.fillMaxWidth()) {
         PlayerSection(vm, top = false, onEditName = onEditName)
-        RulesLabel(vm, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 4.dp))
+        RulesLabel(vm, Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 4.dp))
+    }
+}
+
+/** 盤の左下に小さく書く選択 (ルール)。タップするとプルダウンで選べる */
+@Composable
+private fun <T> SmallSelector(
+    current: T,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable(enabled = enabled) { open = true }
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            Text(label(current), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (enabled) {
+                Icon(Icons.Filled.ArrowDropDown, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { o ->
+                DropdownMenuItem(
+                    text = { Text(label(o)) },
+                    onClick = {
+                        open = false
+                        onSelect(o)
+                    },
+                    trailingIcon = if (o == current) ({ Icon(Icons.Filled.Check, null) }) else null,
+                )
+            }
+        }
     }
 }
 
@@ -990,42 +1029,14 @@ private fun BoardArea(vm: GameViewModel, boardModifier: Modifier, onBoardBounds:
  */
 @Composable
 private fun RulesLabel(vm: GameViewModel, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    val selectable = vm.ogsGame == null
-    Box(modifier = modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(enabled = selectable) { open = true }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-        ) {
-            Text(
-                stringResource(vm.settings.rules.label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (selectable) {
-                Icon(
-                    Icons.Filled.ArrowDropDown, null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Rules.entries.forEach { r ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(r.label)) },
-                    onClick = {
-                        open = false
-                        vm.changeRules(r)
-                    },
-                    trailingIcon = if (r == vm.settings.rules) ({ Icon(Icons.Filled.Check, null) }) else null,
-                )
-            }
-        }
-    }
+    SmallSelector(
+        current = vm.settings.rules,
+        options = Rules.entries,
+        label = { stringResource(it.label) },
+        onSelect = vm::changeRules,
+        modifier = modifier,
+        enabled = vm.ogsGame == null,
+    )
 }
 
 /**
