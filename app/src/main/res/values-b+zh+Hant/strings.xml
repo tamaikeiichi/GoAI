@@ -23,6 +23,7 @@
     <string name="rules">規則</string>
     <string name="rules_japanese">日本規則</string>
     <string name="rules_chinese">中國規則</string>
+    <string name="rules_aga">AGA 規則</string>
     <string name="handicap">讓子</string>
     <string name="handicap_none">無</string>
     <string name="komi">貼目</string>
@@ -88,6 +89,8 @@
     <string name="placement_tap">單擊</string>
     <string name="placement_double_tap">雙擊</string>
     <string name="placement_drag">拖曳</string>
+    <string name="placement_confirm">點擊後確定</string>
+    <string name="confirm_move">確定</string>
     <string name="action_analyze_all">從此局面全部分析</string>
     <string name="settings_think_time_label">自動分析的思考時間</string>
     <string name="settings_think_time_unit">秒</string>

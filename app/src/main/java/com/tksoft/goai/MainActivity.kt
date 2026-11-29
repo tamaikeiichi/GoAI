@@ -1,5 +1,16 @@
 package com.tksoft.goai
 
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -973,15 +984,48 @@ private fun BoardArea(vm: GameViewModel, boardModifier: Modifier, onBoardBounds:
     }
 }
 
-/** 使っているルール (日本ルール・中国ルール) を小さく書く */
+/**
+ * 使っているルール (日本・中国・AGA) を小さく書く。タップすると、ルールを選ぶプルダウンを出す。
+ * OGS の対局中は対局で決まったルールなので、選べない
+ */
 @Composable
 private fun RulesLabel(vm: GameViewModel, modifier: Modifier = Modifier) {
-    Text(
-        stringResource(if (vm.settings.rules == Rules.JAPANESE) R.string.rules_japanese else R.string.rules_chinese),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
-    )
+    var open by remember { mutableStateOf(false) }
+    val selectable = vm.ogsGame == null
+    Box(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable(enabled = selectable) { open = true }
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            Text(
+                stringResource(vm.settings.rules.label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (selectable) {
+                Icon(
+                    Icons.Filled.ArrowDropDown, null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Rules.entries.forEach { r ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(r.label)) },
+                    onClick = {
+                        open = false
+                        vm.changeRules(r)
+                    },
+                    trailingIcon = if (r == vm.settings.rules) ({ Icon(Icons.Filled.Check, null) }) else null,
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -999,7 +1043,9 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
         name = playerName(if (stone == Stone.BLACK) vm.blackName else vm.whiteName, stone),
         flag = vm.flagOf(if (stone == Stone.BLACK) vm.blackName else vm.whiteName),
         stone = stone,
-        captures = if (stone == Stone.BLACK) game.capturedByBlack else game.capturedByWhite,
+        // AGA ルールでは、相手のパスで受け取ったパス石もアゲハマに数える
+        captures = (if (stone == Stone.BLACK) game.capturedByBlack else game.capturedByWhite) +
+            vm.settings.rules.passStones(game, stone.opponent),
         komi = vm.settings.komi,
         isActive = turn == stone,
         // 結果の書かれた棋譜は、最後の手まで進めなくても初手から結果を示す
@@ -1128,6 +1174,10 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
         if (vm.analyzing) candidateAlpha.snapTo(1f)
         else candidateAlpha.animateTo(STOPPED_CANDIDATE_ALPHA, tween(CANDIDATE_FADE_MS))
     }
+    // OGS の整地では石そのものをタップして選ぶので、ドラッグ・ダブルタップ・決定の設定でも普通のタップにする
+    val placement = if (vm.ogsGame?.phase == OgsPhase.STONE_REMOVAL) Placement.TAP else vm.settings.placement
+    // 「決定」で打つときの、タップして選んだ点。局面が変わったら消す
+    var confirmPoint by remember(node) { mutableStateOf<Pair<Int, Int>?>(null) }
     Box(contentAlignment = Alignment.Center) {
         GoBoardView(
             game = game,
@@ -1140,10 +1190,20 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
             candidateAlpha = candidateAlpha.value,
             result = vm.shownResult,
             pvStartMove = vm.pvStartMove,
-            // OGS の整地では石そのものをタップして選ぶので、ドラッグ・ダブルタップの設定でも普通のタップにする
-            placement = if (vm.ogsGame?.phase == OgsPhase.STONE_REMOVAL) Placement.TAP else vm.settings.placement,
+            placement = placement,
             ghostColor = vm.ghostColor,
+            confirmPoint = confirmPoint,
+            onConfirmPointChange = { confirmPoint = it },
         )
+        val target = confirmPoint
+        if (placement == Placement.CONFIRM && target != null && vm.ghostColor != null &&
+            game.board[target.first, target.second] == Stone.EMPTY
+        ) {
+            ConfirmMovePopup {
+                confirmPoint = null
+                vm.onBoardTap(target.first, target.second)
+            }
+        }
         // 読み込み中は bottomBar のボタン (「準備中」) で分かるので、盤には起動に失敗したときだけ出す
         when (val s = vm.engineStatus) {
             is EngineStatus.Error -> Text(
@@ -1152,6 +1212,35 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
                 textAlign = TextAlign.Center,
             )
             else -> {}
+        }
+    }
+}
+
+/**
+ * 「決定」で打つときの決定ボタン。盤のすぐ下に出す。画面の下に収まらなければ、上へずらして盤に重ねる
+ * (Popup の窓は画面の中に押し込まれる)
+ */
+@Composable
+private fun ConfirmMovePopup(onConfirm: () -> Unit) {
+    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val position = remember(gap) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize,
+            ): IntOffset {
+                val x = anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2
+                val y = (anchorBounds.bottom + gap).coerceAtMost(windowSize.height - popupContentSize.height - gap)
+                return IntOffset(x, y.coerceAtLeast(0))
+            }
+        }
+    }
+    Popup(popupPositionProvider = position) {
+        Button(
+            onClick = onConfirm,
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 12.dp),
+        ) {
+            Text(stringResource(R.string.confirm_move), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -1425,6 +1514,7 @@ private fun SettingsDialog(initial: GameSettings, onDismiss: () -> Unit, onSave:
                             Placement.TAP -> R.string.placement_tap
                             Placement.DOUBLE_TAP -> R.string.placement_double_tap
                             Placement.DRAG -> R.string.placement_drag
+                            Placement.CONFIRM -> R.string.placement_confirm
                         }
                         FilterChip(s.placement == p, { s = s.copy(placement = p) }, { Text(stringResource(label)) })
                     }
@@ -1433,10 +1523,9 @@ private fun SettingsDialog(initial: GameSettings, onDismiss: () -> Unit, onSave:
                 Text(stringResource(R.string.rules), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Rules.entries.forEach { r ->
-                        val label = if (r == Rules.JAPANESE) R.string.rules_japanese else R.string.rules_chinese
                         FilterChip(s.rules == r, {
                             s = s.copy(rules = r, komi = if (s.handicap > 0) 0.5 else r.defaultKomi(s.boardSize))
-                        }, { Text(stringResource(label)) })
+                        }, { Text(stringResource(r.label)) })
                     }
                 }
                 Spacer(Modifier.height(8.dp))

@@ -39,6 +39,8 @@ class SgfTest {
         val back = SgfParser.parse(text)
         assertEquals(13, back.root.game.size)
         assertEquals(Rules.CHINESE, back.rules)
+        val aga = SgfParser.parse(Sgf.write(KifuRecord(root, 7.5, Rules.AGA, "X", "Y", "2026-10-25")))
+        assertEquals(Rules.AGA, aga.rules)
         assertEquals(2, back.root.children[0].children.size)
         assertNotNull(back.root.children[0].children[1].move)
     }

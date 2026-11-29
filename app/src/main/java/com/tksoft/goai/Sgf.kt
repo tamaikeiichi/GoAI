@@ -9,7 +9,7 @@ object Sgf {
     fun write(r: KifuRecord): String {
         val root = r.root
         val game = root.game
-        val rules = if (r.rules == Rules.JAPANESE) "Japanese" else "Chinese"
+        val rules = r.rules.sgf
         val sb = StringBuilder()
         sb.append("(;GM[1]FF[4]CA[UTF-8]AP[GoAI]SZ[${game.size}]")
         sb.append("KM[${r.komi}]RU[$rules]")

@@ -23,6 +23,7 @@
     <string name="rules">Rules</string>
     <string name="rules_japanese">Japanese</string>
     <string name="rules_chinese">Chinese</string>
+    <string name="rules_aga">AGA</string>
     <string name="handicap">Handicap</string>
     <string name="handicap_none">None</string>
     <string name="komi">Komi</string>
@@ -88,6 +89,8 @@
     <string name="placement_tap">Single tap</string>
     <string name="placement_double_tap">Double tap (first tap shows a faint stone)</string>
     <string name="placement_drag">Drag (stone shown above your finger)</string>
+    <string name="placement_confirm">Tap, then Confirm</string>
+    <string name="confirm_move">Confirm</string>
     <string name="action_analyze_all">Analyze all from here</string>
     <string name="settings_think_time_label">Think time for auto analysis</string>
     <string name="settings_think_time_unit">s</string>

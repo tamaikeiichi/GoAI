@@ -23,6 +23,7 @@
     <string name="rules">규칙</string>
     <string name="rules_japanese">일본 규칙</string>
     <string name="rules_chinese">중국 규칙</string>
+    <string name="rules_aga">AGA 규칙</string>
     <string name="handicap">접바둑</string>
     <string name="handicap_none">없음</string>
     <string name="komi">덤</string>
@@ -88,6 +89,8 @@
     <string name="placement_tap">한 번 탭</string>
     <string name="placement_double_tap">두 번 탭</string>
     <string name="placement_drag">드래그</string>
+    <string name="placement_confirm">탭한 뒤 확정</string>
+    <string name="confirm_move">확정</string>
     <string name="action_analyze_all">이 국면부터 모두 분석</string>
     <string name="settings_think_time_label">자동 분석 시 생각 시간</string>
     <string name="settings_think_time_unit">초</string>

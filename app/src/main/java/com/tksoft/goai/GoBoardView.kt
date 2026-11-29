@@ -91,7 +91,9 @@ data class BoardCandidate(val move: Move.Play, val color: Color, val labelColor:
  * @param pvStartMove 読み筋の分岐を表示中なら、番号を付け始める手数 (その手から 1, 2, 3...)
  * @param placement 石の置き方。13路・19路で交点を正確にタップしにくいときのために、
  *   DOUBLE_TAP は1回目のタップで半透明の石を出して同じ点の2回目のタップで打ち、
- *   DRAG は触れた位置のやや上 (指に隠れない所) に半透明の石を出し、ドラッグして離した交点に打つ
+ *   DRAG は触れた位置のやや上 (指に隠れない所) に半透明の石を出し、ドラッグして離した交点に打つ。
+ *   CONFIRM はタップした点に半透明の石を出すだけ (confirmPoint) で、打つのは盤の外の「決定」ボタン
+ * @param confirmPoint CONFIRM で選んでいる点。onConfirmPointChange でタップした点を知らせる
  * @param ghostColor 半透明の石の色。打てないとき (AI の手番など) は null
  * @param nextMove 実手順の次の一手 (打った色と位置)。薄い石で示し、候補手と重なるときは普通の石の上に候補の番号を書く
  * @param candidateAlpha 候補手の濃さ。解析を止めると薄くなる
@@ -111,6 +113,8 @@ fun GoBoardView(
     pvStartMove: Int? = null,
     placement: Placement = Placement.TAP,
     ghostColor: Stone? = null,
+    confirmPoint: Pair<Int, Int>? = null,
+    onConfirmPointChange: (Pair<Int, Int>?) -> Unit = {},
 ) {
     val size = game.size
     // 交点の数 + 両側の余白 (座標欄)
@@ -133,6 +137,8 @@ fun GoBoardView(
                 }
                 if (placement == Placement.TAP) {
                     detectTapGestures { pos -> point(pos, 0f)?.let { (x, y) -> onTap(x, y) } }
+                } else if (placement == Placement.CONFIRM) {
+                    detectTapGestures { pos -> point(pos, 0f)?.let { onConfirmPointChange(it) } }
                 } else if (placement == Placement.DOUBLE_TAP) {
                     // 別の点をタップしたら、半透明の石をそこへ移す
                     detectTapGestures { pos ->
@@ -251,7 +257,7 @@ fun GoBoardView(
 
         // ドラッグ中の半透明の石と、狙っている交点が分かるよう縦横の線を強調する。
         // 解析中の候補手の丸に隠れないよう、いちばん最後に描く
-        val g = ghost ?: pending
+        val g = ghost ?: pending ?: confirmPoint?.takeIf { placement == Placement.CONFIRM }
         if (g != null && ghostColor != null && board[g.first, g.second] == Stone.EMPTY) {
             val c = center(g.first, g.second)
             val guide = (boardContentColor ?: lineColor).copy(alpha = 0.6f)

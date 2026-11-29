@@ -23,6 +23,7 @@
     <string name="rules">ルール</string>
     <string name="rules_japanese">日本ルール</string>
     <string name="rules_chinese">中国ルール</string>
+    <string name="rules_aga">AGA ルール</string>
     <string name="handicap">置石</string>
     <string name="handicap_none">なし</string>
     <string name="komi">コミ</string>
@@ -88,6 +89,8 @@
     <string name="placement_tap">シングルタップ</string>
     <string name="placement_double_tap">ダブルタップ</string>
     <string name="placement_drag">ドラッグ</string>
+    <string name="placement_confirm">タップして決定</string>
+    <string name="confirm_move">決定</string>
     <string name="action_analyze_all">この局面から全て解析</string>
     <string name="settings_think_time_label">自動解析時の思考時間</string>
     <string name="settings_think_time_unit">秒</string>

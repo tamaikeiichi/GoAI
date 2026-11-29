@@ -68,7 +68,8 @@ object SgfParser {
         val rules = props["RU"]?.firstOrNull()?.lowercase()?.let {
             when {
                 it.startsWith("jap") -> Rules.JAPANESE
-                it.startsWith("chi") || it.startsWith("aga") || it.startsWith("new") -> Rules.CHINESE
+                it.startsWith("aga") -> Rules.AGA
+                it.startsWith("chi") || it.startsWith("new") -> Rules.CHINESE
                 else -> null
             }
         }

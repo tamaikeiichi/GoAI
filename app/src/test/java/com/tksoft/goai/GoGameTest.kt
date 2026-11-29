@@ -53,6 +53,20 @@ class GoGameTest {
     }
 
     @Test
+    fun agaEndsOnlyWithWhitePassLast() {
+        // 白・黒の順にパスしても終わらず、白がもう一度パスして終わる
+        val g = GoGame(9).p(4, 4).pass().pass()
+        assertTrue(Rules.JAPANESE.isEndedByPasses(g))
+        assertFalse(Rules.AGA.isEndedByPasses(g))
+        assertTrue(Rules.AGA.isEndedByPasses(g.pass()))
+        // 黒・白の順のパスならそのまま終わる
+        assertTrue(Rules.AGA.isEndedByPasses(GoGame(9).pass().pass()))
+        // パス石: 白は2回パスしたので黒に2個渡す
+        assertEquals(2, Rules.AGA.passStones(g.pass(), Stone.WHITE))
+        assertEquals(0, Rules.CHINESE.passStones(g.pass(), Stone.WHITE))
+    }
+
+    @Test
     fun undoRestoresPosition() {
         val g = GoGame(9).p(4, 4).p(3, 3)
         val u = g.undo(1)

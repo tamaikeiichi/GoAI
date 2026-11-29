@@ -307,11 +307,7 @@ fun OgsStoneRemovalCard(
     }
 }
 
-private fun ogsRulesLabel(r: Rules?) = when (r) {
-    Rules.JAPANESE -> R.string.rules_japanese
-    Rules.CHINESE -> R.string.rules_chinese
-    null -> R.string.ogs_rules_any
-}
+private fun ogsRulesLabel(r: Rules?) = r?.label ?: R.string.ogs_rules_any
 
 /** OGS の新規登録の画面か (アプリの中ではアカウントを作らせない) */
 private fun isOgsRegisterUrl(url: String): Boolean {

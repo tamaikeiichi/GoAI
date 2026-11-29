@@ -27,9 +27,30 @@ import java.util.Locale
 /** 対応している盤の大きさ */
 val BOARD_SIZES = listOf(5, 7, 9, 13, 19, 21)
 
-enum class Rules(val gtp: String, private val standardKomi: Double) {
-    JAPANESE("japanese", 6.5),
-    CHINESE("chinese", 7.0);
+enum class Rules(val gtp: String, private val standardKomi: Double, val sgf: String) {
+    JAPANESE("japanese", 6.5, "Japanese"),
+    CHINESE("chinese", 7.0, "Chinese"),
+    /**
+     * AGA ルール。地と石を数える (パスのたびに相手へパス石を渡すので、地を数えても同じ結果になる)。
+     * 終局は2連続パスで、最後のパスは白 (黒のパスで終わりそうなら、白がもう一度パスする)。
+     * 置石の碁は、置石の数 - 1 目を白に足す (KataGo の aga ルールが数える)
+     */
+    AGA("aga", 7.5, "AGA");
+
+    /** 画面に出すルールの名前 */
+    val label: Int get() = when (this) {
+        JAPANESE -> R.string.rules_japanese
+        CHINESE -> R.string.rules_chinese
+        AGA -> R.string.rules_aga
+    }
+
+    /** パスで終局したか。AGA ルールは最後のパスが白でなければ終わらない */
+    fun isEndedByPasses(game: GoGame): Boolean =
+        game.isEndedByPasses && (this != AGA || game.moves.last().color == Stone.WHITE)
+
+    /** color が相手に渡したパス石の数 (AGA ルールだけ。アゲハマに足して見せる) */
+    fun passStones(game: GoGame, color: Stone): Int =
+        if (this != AGA) 0 else game.moves.count { it.color == color && it.move is Move.Pass }
 
     /** 置石なしのときのこみ。7路盤は 8目、5路盤は 0目 (ルールによらない) */
     fun defaultKomi(boardSize: Int) = when (boardSize) {
@@ -83,6 +104,8 @@ enum class Placement {
     DOUBLE_TAP,
     /** 指のやや上に出る半透明の石をドラッグして、離した点に打つ */
     DRAG,
+    /** タップした点に半透明の石を出し、盤の下の「決定」で打つ (別の点をタップすると石を移す) */
+    CONFIRM,
 }
 
 sealed class EngineStatus {
@@ -283,6 +306,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     /** 盤に出す半透明の石の色 (打てるときだけ)。OGS の自由置石では、手番に関係なく黒 */
     val ghostColor: Stone?
         get() = if (!canPlay) null else ogsGame?.myColor ?: game.toPlay
+
+    /**
+     * 盤の左下のルールの選択から、ルールを変える。こみが今のルールの既定値のままなら、新しいルールの既定値にする。
+     * OGS の対局中は対局のルールのまま変えない
+     */
+    fun changeRules(r: Rules) {
+        if (ogsGame != null || r == settings.rules) return
+        val s = settings
+        val komi = if (s.handicap == 0 && s.komi == s.rules.defaultKomi(game.size)) r.defaultKomi(game.size) else s.komi
+        applySettings(s.copy(rules = r, komi = komi))
+    }
 
     /** 盤の下に出す対局者 (人と AI の対局・OGS の対局では自分) */
     val bottomColor: Stone get() = humanColor ?: ogsGame?.myColor ?: Stone.BLACK
@@ -519,7 +553,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         saveKifu()
         viewModelScope.launch {
             when {
-                game.isEndedByPasses -> {
+                settings.rules.isEndedByPasses(game) -> {
                     stopAnalysisAndWait()
                     finishByScoring()
                 }
@@ -844,7 +878,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             engineGame = next.game
             currentNode = next
             saveKifu()
-            if (next.game.isEndedByPasses) finishByScoring()
+            if (settings.rules.isEndedByPasses(next.game)) finishByScoring()
         } finally {
             endThinking()
         }
@@ -1266,8 +1300,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         g.komi = obj.optDouble("komi", g.komi)
         g.rules = when (obj.optString("rules")) {
             "japanese", "korean" -> Rules.JAPANESE
+            "aga" -> Rules.AGA
             "" -> g.rules
-            else -> Rules.CHINESE // 中国・AGA・ニュージーランド・応昌期ルールはどれも地と石を数える
+            else -> Rules.CHINESE // 中国・ニュージーランド・応昌期ルールはどれも地と石を数える
         }
         g.handicap = obj.optInt("handicap", 0)
         g.ranked = obj.optBoolean("ranked", false)
