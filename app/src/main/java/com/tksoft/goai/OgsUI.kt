@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -274,7 +275,12 @@ private fun RankDiffSlider(label: String, value: Int, onChange: (Int) -> Unit) {
 
 /** 整地中に盤の上に出すカード: 死に石をタップで選び、同意するか対局に戻る */
 @Composable
-fun OgsStoneRemovalCard(onAccept: () -> Unit, onResume: () -> Unit, modifier: Modifier = Modifier) {
+fun OgsStoneRemovalCard(
+    secondsLeft: Double?,
+    onAccept: () -> Unit,
+    onResume: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier.padding(16.dp),
         shape = MaterialTheme.shapes.extraLarge,
@@ -283,6 +289,16 @@ fun OgsStoneRemovalCard(onAccept: () -> Unit, onResume: () -> Unit, modifier: Mo
     ) {
         Column(modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 12.dp, bottom = 4.dp)) {
             Text(stringResource(R.string.ogs_stone_removal), style = MaterialTheme.typography.bodyMedium)
+            // OGS のサイトと同じく、整地が自動で終わるまでの残り時間を出す
+            secondsLeft?.let {
+                val sec = ceil(it).toInt()
+                Text(
+                    stringResource(R.string.ogs_stone_removal_left, "%d:%02d".format(sec / 60, sec % 60)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (sec <= 10) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             Row(modifier = Modifier.align(Alignment.End)) {
                 TextButton(onClick = onResume) { Text(stringResource(R.string.ogs_resume)) }
                 TextButton(onClick = onAccept) { Text(stringResource(R.string.ogs_accept)) }

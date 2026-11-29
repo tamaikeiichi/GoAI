@@ -130,6 +130,7 @@
     <string name="ogs_rank_upper">自分より %1$d 段級上まで</string>
     <string name="ogs_sign_out">ログアウト</string>
     <string name="ogs_stone_removal">死に石をタップして選び、同意してください。</string>
+    <string name="ogs_stone_removal_left">残り %1$s (時間が来ると、この死に石で終局します)</string>
     <string name="ogs_accept">同意</string>
     <string name="ogs_resume">対局再開</string>
     <string name="ogs_resign_confirm">この対局を投了しますか？</string>

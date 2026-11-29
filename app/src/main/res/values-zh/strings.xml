@@ -130,6 +130,7 @@
     <string name="ogs_rank_upper">最高比我高 %1$d 级（段）</string>
     <string name="ogs_sign_out">退出登录</string>
     <string name="ogs_stone_removal">点击死子进行标记，然后同意。</string>
+    <string name="ogs_stone_removal_left">剩余 %1$s (时间到后将按当前死子结束对局)</string>
     <string name="ogs_accept">同意</string>
     <string name="ogs_resume">继续对局</string>
     <string name="ogs_resign_confirm">确定认输吗？</string>

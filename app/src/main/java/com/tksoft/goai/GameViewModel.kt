@@ -1548,4 +1548,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         val g = ogsGame ?: return null
         return g.timeLeft(color, ogsTick.takeIf { it > 0 } ?: ogs.serverNow())
     }
+
+    /** OGS の整地の残り時間 [秒]。整地中でなければ null */
+    fun ogsStoneRemovalLeft(): Double? {
+        val g = ogsGame ?: return null
+        return g.stoneRemovalLeft(ogsTick.takeIf { it > 0 } ?: ogs.serverNow())
+    }
 }

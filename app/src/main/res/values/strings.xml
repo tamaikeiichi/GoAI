@@ -130,6 +130,7 @@
     <string name="ogs_rank_upper">Up to %1$d ranks above you</string>
     <string name="ogs_sign_out">Sign out</string>
     <string name="ogs_stone_removal">Tap dead stones to mark them, then accept.</string>
+    <string name="ogs_stone_removal_left">Time left: %1$s (the game ends with these dead stones when it runs out)</string>
     <string name="ogs_accept">Accept</string>
     <string name="ogs_resume">Resume game</string>
     <string name="ogs_resign_confirm">Resign this game?</string>

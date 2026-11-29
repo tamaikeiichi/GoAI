@@ -130,6 +130,7 @@
     <string name="ogs_rank_upper">나보다 %1$d급(단) 위까지</string>
     <string name="ogs_sign_out">로그아웃</string>
     <string name="ogs_stone_removal">죽은 돌을 탭해서 고른 뒤 동의하세요.</string>
+    <string name="ogs_stone_removal_left">남은 시간 %1$s (시간이 다 되면 이 죽은 돌로 종국합니다)</string>
     <string name="ogs_accept">동의</string>
     <string name="ogs_resume">대국 재개</string>
     <string name="ogs_resign_confirm">이 대국에서 기권하시겠습니까?</string>

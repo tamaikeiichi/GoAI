@@ -486,6 +486,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
         // OGS の整地: 死に石をタップで選び、同意する
         if (vm.ogsGame?.phase == OgsPhase.STONE_REMOVAL && vm.ogsGame?.myColor != null) {
             OgsStoneRemovalCard(
+                secondsLeft = vm.ogsStoneRemovalLeft(),
                 onAccept = vm::ogsAcceptRemoved,
                 onResume = vm::ogsRejectRemoved,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 48.dp),
