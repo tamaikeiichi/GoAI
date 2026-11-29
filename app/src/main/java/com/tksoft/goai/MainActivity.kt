@@ -1252,7 +1252,8 @@ private fun ConfirmMovePopup(onConfirm: () -> Unit) {
     Popup(popupPositionProvider = position) {
         Button(
             onClick = onConfirm,
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+            // 盤に重なっても下の石が透けて見えるよう、少し半透明にする (影は透けて汚く見えるので付けない)
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
             contentPadding = PaddingValues(horizontal = 40.dp, vertical = 12.dp),
         ) {
             Text(stringResource(R.string.confirm_move), style = MaterialTheme.typography.titleMedium)
