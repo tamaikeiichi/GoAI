@@ -43,6 +43,56 @@ const val OGS_SIGN_IN_URL = "$OGS_HOST/sign-in"
 
 /** ログイン中の OGS の利用者 */
 /** ranking は OGS の段級位 (30 = 初段)、rating は Glicko-2 のレーティング (分からなければ NaN) */
+/** OGS の棋譜の一覧の1件 (終わった対局) */
+data class OgsGameSummary(
+    val id: Long,
+    val size: Int,
+    val blackName: String,
+    val whiteName: String,
+    /** 終わった日 ("2026-07-29")。無ければ "" */
+    val endedDate: String,
+    /** SGF の RE と同じ書き方の結果 ("B+R", "W+3.5" など)。無効になった対局や分からなければ "" */
+    val result: String,
+) {
+    /** この盤の大きさを読み込めるか (正方形で、このアプリが扱える路数) */
+    val loadable: Boolean get() = size in BOARD_SIZES
+
+    companion object {
+        fun from(o: JSONObject): OgsGameSummary? {
+            val id = o.optLong("id", -1).takeIf { it > 0 } ?: return null
+            val width = o.optInt("width", 0)
+            val players = o.optJSONObject("players")
+            val blackLost = o.optBoolean("black_lost", false)
+            val whiteLost = o.optBoolean("white_lost", false)
+            val winner = when {
+                o.optBoolean("annulled", false) -> null
+                blackLost && !whiteLost -> "W"
+                whiteLost && !blackLost -> "B"
+                else -> null
+            }
+            val outcome = o.optString("outcome")
+            val detail = when {
+                outcome.equals("Resignation", true) -> "R"
+                outcome.equals("Timeout", true) -> "T"
+                outcome.equals("Disqualification", true) -> "F"
+                // "3.5 points"
+                outcome.endsWith("points", true) -> outcome.substringBefore(' ').toDoubleOrNull()?.let { fmtPoints(it) }
+                else -> null
+            }
+            return OgsGameSummary(
+                id = id,
+                size = if (width == o.optInt("height", width)) width else 0,
+                blackName = players?.optJSONObject("black")?.optString("username").orEmpty(),
+                whiteName = players?.optJSONObject("white")?.optString("username").orEmpty(),
+                endedDate = o.optString("ended").takeIf { it.length >= 10 && it != "null" }?.substring(0, 10).orEmpty(),
+                result = if (winner != null && detail != null) "$winner+$detail" else "",
+            )
+        }
+
+        private fun fmtPoints(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
+    }
+}
+
 data class OgsUser(val id: Long, val username: String, val ranking: Double, val rating: Double = Double.NaN)
 
 /** 自動マッチングの速さ (OGS の speed)。通信対局 (correspondence) はこのアプリでは扱わない */
@@ -256,6 +306,33 @@ class OgsClient(
     suspend fun fetchRating(id: Long): Double? = withContext(Dispatchers.IO) {
         val cookies = runCatching { CookieManager.getInstance().getCookie(OGS_HOST) }.getOrNull()
         ratingOf(fetchJson("$OGS_HOST/api/v1/players/$id", cookies))
+    }
+
+    /**
+     * playerId の終わった対局を新しい順に page_size 件ずつ読む (page は 1 から)。
+     * 返すのは (その頁の対局, 次の頁があるか)。通信できなければ IOException
+     */
+    suspend fun fetchFinishedGames(playerId: Long, page: Int): Pair<List<OgsGameSummary>, Boolean> = withContext(Dispatchers.IO) {
+        val cookies = runCatching { CookieManager.getInstance().getCookie(OGS_HOST) }.getOrNull()
+        val o = fetchJson(
+            "$OGS_HOST/api/v1/players/$playerId/games/?ordering=-ended&ended__isnull=false&page_size=$GAMES_PAGE_SIZE&page=$page",
+            cookies,
+        )
+        val results = o.optJSONArray("results") ?: JSONArray()
+        val games = (0 until results.length()).mapNotNull { i -> OgsGameSummary.from(results.getJSONObject(i)) }
+        games to (!o.isNull("next") && o.optString("next").isNotEmpty())
+    }
+
+    /** 対局の棋譜 (SGF) を読む。通信できなければ IOException */
+    suspend fun fetchSgf(gameId: Long): String = withContext(Dispatchers.IO) {
+        val cookies = runCatching { CookieManager.getInstance().getCookie(OGS_HOST) }.getOrNull()
+        val request = Request.Builder().url("$OGS_HOST/api/v1/games/$gameId/sgf")
+            .apply { if (!cookies.isNullOrEmpty()) header("Cookie", cookies) }
+            .build()
+        http.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            SgfParser.decode(r.body?.bytes() ?: throw IOException("empty response"))
+        }
     }
 
     private fun ratingOf(o: JSONObject): Double? =
@@ -495,6 +572,7 @@ class OgsClient(
         private const val WATCHDOG_TICK_MS = 1_000L
         private const val INITIAL_RECONNECT_DELAY_MS = 3_000L
         private const val MAX_RECONNECT_DELAY_MS = 60_000L
+        private const val GAMES_PAGE_SIZE = 30
 
         fun newUuid(): String = UUID.randomUUID().toString()
     }

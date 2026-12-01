@@ -1159,6 +1159,54 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         ogsUser = null
     }
 
+    /** OGS の自分の棋譜の一覧の1頁 (page は 1 から)。通信できなければ IOException */
+    suspend fun fetchOgsGames(page: Int): Pair<List<OgsGameSummary>, Boolean> {
+        val user = ogsUser ?: ogs.fetchUser()?.also { ogsUser = it } ?: return emptyList<OgsGameSummary>() to false
+        return ogs.fetchFinishedGames(user.id, page)
+    }
+
+    /** OGS の棋譜を読み込んで開く読み込み中 */
+    var ogsKifuLoading by mutableStateOf(false)
+        private set
+
+    /**
+     * OGS の棋譜を開く。読み込んだ棋譜は過去の棋譜に加わる。
+     * 前に読み込んで過去の棋譜に残っていれば (ゴミ箱に入れていなければ)、同じ棋譜を増やさずにそれを開く
+     */
+    fun openOgsGame(gameId: Long, onDone: () -> Unit) {
+        if (thinking || blockedByOgs() || ogsKifuLoading) return
+        val ctx = getApplication<Application>()
+        val key = "ogs_kifu_$gameId"
+        viewModelScope.launch {
+            ogsKifuLoading = true
+            try {
+                val savedId = prefs.getString(key, null)
+                val saved = savedId?.let { id ->
+                    withContext(Dispatchers.IO) {
+                        val alive = KifuHistoryManager.loadIndex(ctx).any { it.id == id && it.deletedAt == null }
+                        if (!alive) null else {
+                            KifuHistoryManager.bumpToTop(ctx, id)
+                            KifuHistoryManager.loadKifu(ctx, id)
+                        }
+                    }
+                }
+                if (savedId != null && saved != null) {
+                    openHistory(savedId, saved)
+                } else {
+                    val text = ogs.fetchSgf(gameId)
+                    loadSgf(text)
+                    historyId?.let { prefs.edit().putString(key, it).apply() }
+                }
+                onDone()
+            } catch (e: Exception) {
+                Log.w("GoAI", "OGS sgf failed", e)
+                message = str(R.string.ogs_network_error, e.message ?: e.toString())
+            } finally {
+                ogsKifuLoading = false
+            }
+        }
+    }
+
     /** ログインしているかを確かめる (対局条件の画面に名前を出すため)。通信できなければそのまま */
     fun refreshOgsUser() {
         viewModelScope.launch { runCatching { ogs.fetchUser() }.onSuccess { ogsUser = it } }

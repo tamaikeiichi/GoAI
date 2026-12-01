@@ -49,6 +49,10 @@
     <string name="menu_delete_branches">刪除分支</string>
     <string name="menu_settings">設定</string>
     <string name="menu_history">歷史棋譜</string>
+    <string name="menu_ogs_games">OGS 棋譜</string>
+    <string name="ogs_games_empty">OGS 上沒有已結束的對局</string>
+    <string name="ogs_games_more">載入更多</string>
+    <string name="ogs_games_size">%1$d路</string>
     <string name="menu_export_all_history">匯出全部歷史棋譜</string>
     <string name="menu_import_history">匯入歷史棋譜 (SGF・壓縮檔・資料夾)</string>
     <string name="import_chooser_title">匯入歷史棋譜</string>

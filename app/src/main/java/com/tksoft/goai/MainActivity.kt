@@ -89,6 +89,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.LocalContentColor
@@ -261,6 +262,9 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
+    var showOgsGames by rememberSaveable { mutableStateOf(false) }
+    // メニューを開いたら OGS にログインしているかを確かめる (「OGS の棋譜」を出すため)
+    LaunchedEffect(showMenu) { if (showMenu) vm.refreshOgsUser() }
     var editingName by rememberSaveable { mutableStateOf<Stone?>(null) }
     var showOgsSettings by rememberSaveable { mutableStateOf(false) }
     var confirmOgsResign by rememberSaveable { mutableStateOf(false) }
@@ -612,6 +616,13 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     showMenu = false
                     showHistory = true
                 }
+                // OGS にログインしているときだけ、OGS の自分の棋譜の一覧を出せる
+                if (vm.ogsUser != null) {
+                    MenuItem(Icons.Outlined.CloudDownload, text = { Text(stringResource(R.string.menu_ogs_games)) }, enabled = free) {
+                        showMenu = false
+                        showOgsGames = true
+                    }
+                }
                 MenuItem(Icons.Outlined.Upload, text = { Text(stringResource(R.string.menu_export_all_history)) }, enabled = free) {
                     val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
                     exportKifuLauncher.launch("go_kifu_$ts.zip")
@@ -690,6 +701,10 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 vm.openHistory(id, record)
             },
         )
+    }
+
+    if (showOgsGames) {
+        OgsGamesDialog(vm, onDismiss = { showOgsGames = false })
     }
 
     vm.judgementPopup?.let { r ->
@@ -965,6 +980,111 @@ private fun HistoryDialog(onDismiss: () -> Unit, onOpen: (String, KifuRecord) ->
     }
 }
 
+/** OGS の自分の終わった対局の一覧。選ぶと読み込んで開き、過去の棋譜にも加わる */
+@Composable
+private fun OgsGamesDialog(vm: GameViewModel, onDismiss: () -> Unit) {
+    val games = remember { mutableStateListOf<OgsGameSummary>() }
+    var page by remember { mutableIntStateOf(0) }
+    var hasNext by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    fun loadMore() {
+        if (loading || !hasNext) return
+        loading = true
+        error = null
+        coroutineScope.launch {
+            try {
+                val (list, next) = vm.fetchOgsGames(page + 1)
+                games.addAll(list.filter { g -> games.none { it.id == g.id } })
+                page++
+                hasNext = next
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            } finally {
+                loading = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) { loadMore() }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.menu_ogs_games), style = MaterialTheme.typography.titleLarge)
+                if (games.isEmpty() && !loading) {
+                    Text(
+                        error?.let { stringResource(R.string.ogs_network_error, it) } ?: stringResource(R.string.ogs_games_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(games, key = { it.id }) { g ->
+                        Surface(
+                            // このアプリで扱えない大きさの盤は開けない
+                            enabled = g.loadable && !vm.ogsKifuLoading,
+                            onClick = { vm.openOgsGame(g.id, onDone = onDismiss) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .alpha(if (g.loadable) 1f else 0.38f)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    for (stone in listOf(Stone.BLACK, Stone.WHITE)) {
+                                        Row(Modifier.weight(0.5f), verticalAlignment = Alignment.CenterVertically) {
+                                            StoneIcon(stone, Modifier.size(14.dp))
+                                            Text(
+                                                " " + (if (stone == Stone.BLACK) g.blackName else g.whiteName),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                                    Text(g.endedDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (g.size > 0) {
+                                        Text(
+                                            stringResource(R.string.ogs_games_size, g.size),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (g.result.isNotEmpty()) {
+                                        Text(resultText(g.result), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                            when {
+                                loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                                hasNext && games.isNotEmpty() -> TextButton(onClick = { loadMore() }) { Text(stringResource(R.string.ogs_games_more)) }
+                            }
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (vm.ogsKifuLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                }
+            }
+        }
+    }
+}
+
 /** 上の対局者 (AI)・盤・下の対局者 (あなた) */
 @Composable
 private fun BoardArea(vm: GameViewModel, boardModifier: Modifier, onBoardBounds: (Rect) -> Unit, onEditName: (Stone) -> Unit) {
@@ -1058,6 +1178,10 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
         timeLeft = timeLeftText(vm, stone),
         onNameClick = { onEditName(stone) },
         alignStart = alignStart,
+        // AI (上側) と対局中は、ポップアップの代わりに名前の右で考え中を示す
+        thinking = if (top && vm.isPlayingGame) vm.thinking && !vm.scoring else null,
+        // AI と対局中は、手番でない側の名前を薄くする
+        dimmed = vm.isPlayingGame && turn != null && turn != stone,
     )
 }
 
@@ -1076,7 +1200,8 @@ private fun ThinkingOverlay(vm: GameViewModel) {
             show = true
         }
     }
-    if (!show || !vm.thinking) return
+    // AI の手を考えているときは出さない (毎手ちらつくので、対局者名の右のインジケーターで示す)。地を数えるときだけ出す
+    if (!show || !vm.thinking || !vm.scoring) return
     Box(
         modifier = Modifier
             .fillMaxSize()

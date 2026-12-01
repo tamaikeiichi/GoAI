@@ -49,6 +49,10 @@
     <string name="menu_delete_branches">Delete branches</string>
     <string name="menu_settings">Settings</string>
     <string name="menu_history">Past games</string>
+    <string name="menu_ogs_games">OGS games</string>
+    <string name="ogs_games_empty">No finished games on OGS</string>
+    <string name="ogs_games_more">Load more</string>
+    <string name="ogs_games_size">%1$d×%1$d</string>
     <string name="menu_export_all_history">Export all past games</string>
     <string name="menu_import_history">Import past games (SGF, archives, folders)</string>
     <string name="import_chooser_title">Import past games</string>

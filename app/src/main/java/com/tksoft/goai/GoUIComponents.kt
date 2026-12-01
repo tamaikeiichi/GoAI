@@ -127,6 +127,13 @@ fun PlayerStatusSection(
     timeLeft: String? = null,
     onNameClick: () -> Unit = {},
     alignStart: Boolean = false,
+    /**
+     * AI と対局中なら、名前の右に「考え中」を出す場所をとっておく (null なら出さない)。
+     * 出したり消したりで名前がずれないよう、考えていないときも同じ幅をあけておく
+     */
+    thinking: Boolean? = null,
+    /** AI と対局中で手番でない側は、名前を薄く (グレーアウト) する */
+    dimmed: Boolean = false,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -146,8 +153,14 @@ fun PlayerStatusSection(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (isActive) FontWeight.Bold else null,
+                color = if (dimmed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.Unspecified,
                 maxLines = 1
             )
+            if (thinking != null) {
+                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                    if (thinking) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
+            }
         }
         Text(
             text = capturesText(stone, captures, komi),

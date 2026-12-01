@@ -49,6 +49,10 @@
     <string name="menu_delete_branches">分岐を削除</string>
     <string name="menu_settings">設定</string>
     <string name="menu_history">過去の棋譜</string>
+    <string name="menu_ogs_games">OGS の棋譜</string>
+    <string name="ogs_games_empty">OGS に終わった対局がありません</string>
+    <string name="ogs_games_more">さらに読み込む</string>
+    <string name="ogs_games_size">%1$d路</string>
     <string name="menu_export_all_history">過去の棋譜をすべてエクスポート</string>
     <string name="menu_import_history">過去の棋譜をインポート (SGF・圧縮ファイル・フォルダ)</string>
     <string name="import_chooser_title">棋譜をインポート</string>

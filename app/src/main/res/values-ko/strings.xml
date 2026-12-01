@@ -49,6 +49,10 @@
     <string name="menu_delete_branches">분기 삭제</string>
     <string name="menu_settings">설정</string>
     <string name="menu_history">지난 기보</string>
+    <string name="menu_ogs_games">OGS 기보</string>
+    <string name="ogs_games_empty">OGS에 끝난 대국이 없습니다</string>
+    <string name="ogs_games_more">더 불러오기</string>
+    <string name="ogs_games_size">%1$d줄</string>
     <string name="menu_export_all_history">지난 기보 모두 내보내기</string>
     <string name="menu_import_history">지난 기보 가져오기 (SGF・압축 파일・폴더)</string>
     <string name="import_chooser_title">지난 기보 가져오기</string>
