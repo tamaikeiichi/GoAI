@@ -132,7 +132,7 @@ fun PlayerStatusSection(
      * 出したり消したりで名前がずれないよう、考えていないときも同じ幅をあけておく
      */
     thinking: Boolean? = null,
-    /** AI と対局中で手番でない側は、名前を薄く (グレーアウト) する */
+    /** 手番でない側は、名前を薄く (グレーアウト) する */
     dimmed: Boolean = false,
     /** 考え始めた時刻 (SystemClock.uptimeMillis) と思考時間。インジケーターで思考時間の進み具合を示す */
     thinkingStartedAt: Long = 0L,
@@ -155,7 +155,7 @@ fun PlayerStatusSection(
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (isActive) FontWeight.Bold else null,
+                // 手番は太さではなく、手番でない側を薄くして示す (太さを変えると名前の幅が変わってずれるため)
                 color = if (dimmed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.Unspecified,
                 maxLines = 1
             )

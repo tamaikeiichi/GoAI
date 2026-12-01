@@ -1180,8 +1180,8 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
         alignStart = alignStart,
         // AI (上側) と対局中は、ポップアップの代わりに名前の右で考え中を示す
         thinking = if (top && vm.isPlayingGame) vm.thinking && !vm.scoring else null,
-        // AI と対局中は、手番でない側の名前を薄くする
-        dimmed = vm.isPlayingGame && turn != null && turn != stone,
+        // 対局中も棋譜の再生中も、手番でない側の名前を薄くする (終局後はどちらも濃く)
+        dimmed = turn != null && turn != stone,
         thinkingStartedAt = vm.thinkingStartedAt,
         thinkingTimeMs = vm.thinkingExpectedMs,
     )
@@ -1247,7 +1247,7 @@ private fun timeLeftText(vm: GameViewModel, color: Stone): String? {
 @Composable
 private fun PlayerChip(vm: GameViewModel, stone: Stone, onEditName: (Stone) -> Unit) {
     val game = vm.game
-    val isActive = vm.result == null && game.toPlay == stone
+    val dimmed = vm.result == null && game.toPlay != stone
     Row(
         modifier = Modifier.clickable { onEditName(stone) }.padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1258,7 +1258,8 @@ private fun PlayerChip(vm: GameViewModel, stone: Stone, onEditName: (Stone) -> U
         Text(
             text = playerName(if (stone == Stone.BLACK) vm.blackName else vm.whiteName, stone),
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = if (isActive) FontWeight.Bold else null,
+            // 手番は太さではなく、手番でない側を薄くして示す (太さを変えると名前の幅が変わってちらつくため)
+            color = if (dimmed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.Unspecified,
             maxLines = 1
         )
         Text(
