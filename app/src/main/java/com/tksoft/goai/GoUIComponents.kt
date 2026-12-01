@@ -134,6 +134,9 @@ fun PlayerStatusSection(
     thinking: Boolean? = null,
     /** AI と対局中で手番でない側は、名前を薄く (グレーアウト) する */
     dimmed: Boolean = false,
+    /** 考え始めた時刻 (SystemClock.uptimeMillis) と思考時間。インジケーターで思考時間の進み具合を示す */
+    thinkingStartedAt: Long = 0L,
+    thinkingTimeMs: Long = 0L,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -157,8 +160,8 @@ fun PlayerStatusSection(
                 maxLines = 1
             )
             if (thinking != null) {
-                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                    if (thinking) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Box(Modifier.size(THINKING_INDICATOR_SIZE), contentAlignment = Alignment.Center) {
+                    if (thinking) ThinkingProgress(thinkingStartedAt, thinkingTimeMs)
                 }
             }
         }
@@ -185,6 +188,44 @@ fun PlayerStatusSection(
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
         }
+    }
+}
+
+private val THINKING_INDICATOR_SIZE = 22.dp
+
+/**
+ * AI の思考時間の進み具合 (M3 Expressive の波打つ円形インジケーター)。
+ * 思考時間いっぱいまで円が満ちていき、それを過ぎても考えている (遅い端末で KataGo が最低限の探索を終えるまで) あいだは
+ * 進み具合の分からない回り続ける表示にする
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ThinkingProgress(startedAt: Long, timeMs: Long) {
+    var now by remember(startedAt) { mutableLongStateOf(android.os.SystemClock.uptimeMillis()) }
+    LaunchedEffect(startedAt) {
+        while (true) withFrameMillis { now = android.os.SystemClock.uptimeMillis() }
+    }
+    val progress = if (timeMs > 0) ((now - startedAt).toFloat() / timeMs).coerceIn(0f, 1f) else 1f
+    val density = LocalDensity.current
+    val stroke = with(density) { Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round) }
+    val modifier = Modifier.size(THINKING_INDICATOR_SIZE)
+    // 小さな円でも波が見えるよう、波長を短くする
+    val wavelength = 7.dp
+    if (progress < 1f) {
+        CircularWavyProgressIndicator(
+            progress = { progress },
+            modifier = modifier,
+            stroke = stroke,
+            trackStroke = stroke,
+            wavelength = wavelength,
+        )
+    } else {
+        CircularWavyProgressIndicator(
+            modifier = modifier,
+            stroke = stroke,
+            trackStroke = stroke,
+            wavelength = wavelength,
+        )
     }
 }
 

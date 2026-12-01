@@ -1182,6 +1182,8 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
         thinking = if (top && vm.isPlayingGame) vm.thinking && !vm.scoring else null,
         // AI と対局中は、手番でない側の名前を薄くする
         dimmed = vm.isPlayingGame && turn != null && turn != stone,
+        thinkingStartedAt = vm.thinkingStartedAt,
+        thinkingTimeMs = vm.thinkingExpectedMs,
     )
 }
 

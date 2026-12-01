@@ -122,6 +122,11 @@ data class GameResult(
     val ownershipBlack: List<Double>? = null,
 )
 
+/** はみ出しをまだ測っていないネットワークでの見込み */
+private const val DEFAULT_THINKING_OVERHEAD_MS = 400L
+private const val MAX_THINKING_OVERHEAD_MS = 10_000L
+/** 着手が一周の少し前に終わるよう足す余裕 (1手ごとのばらつきは ±0.05 秒ほど) */
+private const val THINKING_MARGIN_MS = 60L
 /** OGS で手を送ってから、サーバーから返ってくるのをこれだけ待ち、来なければ接続を確かめる */
 private const val OGS_MOVE_ECHO_WAIT_MS = 3_000L
 
@@ -156,9 +161,38 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         gtp.stopAnalysis()
     }
 
+    /** AI が手を考え始めた時刻 (SystemClock.uptimeMillis)。思考時間の進み具合を出すため */
+    var thinkingStartedAt by mutableStateOf(0L)
+        private set
+
+    /**
+     * AI が1手に実際にかかる時間の見込み [ms]。考え中のインジケーターはこの時間で一周する。
+     * KataGo は思考時間 (maxTime) が来ても、各スレッドが始めてしまった NN の評価を終えるまで止まらず、
+     * 思考時間が短くても局面そのものの NN の評価 (1回) は必ず終えるので、かかる時間はおよそ
+     * max(思考時間, NN の評価 1回) + 走っている評価の終わり待ち になる
+     * (遅い端末の 9路で、思考時間 2.23 秒なら 2.4〜2.5 秒、0.1 秒なら NN の評価 1回だけで 0.52〜0.63 秒)。
+     * はみ出しは思考時間によって違うので、ネットワークと思考時間の組ごとに手ごとに測って覚え、
+     * 着手が一周のすこし前に来るよう小さな余裕を足す
+     */
+    val thinkingExpectedMs: Long
+        get() = settings.analysisTimeMs + thinkingOverheadMs() + THINKING_MARGIN_MS
+
+    private fun thinkingOverheadKey() = "think_overhead_${loadedModel?.name ?: "none"}_${settings.analysisTimeMs}"
+
+    private fun thinkingOverheadMs(): Long = prefs.getLong(thinkingOverheadKey(), DEFAULT_THINKING_OVERHEAD_MS)
+
+    /** 1手にかかった時間から、思考時間からのはみ出しの見込みを直す (最初の1手はそのまま、その後は前の見込みと半々に混ぜる) */
+    private fun learnThinkingOverhead(elapsedMs: Long) {
+        val measured = (elapsedMs - settings.analysisTimeMs).coerceIn(0L, MAX_THINKING_OVERHEAD_MS)
+        val key = thinkingOverheadKey()
+        val next = if (!prefs.contains(key)) measured else (thinkingOverheadMs() + measured) / 2
+        prefs.edit().putLong(key, next).apply()
+    }
+
     private fun beginThinking(isScoring: Boolean) {
         cancelRequested = false
         scoring = isScoring
+        thinkingStartedAt = android.os.SystemClock.uptimeMillis()
         thinking = true
     }
 
@@ -852,6 +886,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                 if (line.startsWith("play ")) played = line.removePrefix("play ").trim()
                 else AnalysisParser.parse(line, node.game.size)?.let { last = it }
             }
+            if (resp.ok && !cancelRequested) learnThinkingOverhead(SystemClock.uptimeMillis() - thinkingStartedAt)
             // 考えている間にキャンセル・「対局中止」されたら、その手は打たない
             if (cancelRequested || humanColor == null) return
             val best = last?.best
