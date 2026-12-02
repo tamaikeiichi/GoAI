@@ -1,4 +1,5 @@
-• The app is now called "Go Game Analysis+OGS".
-• New menu items "Delete last move" and "Undo delete" (undo as many times as you like). "Reset" is now "New board".
-• SGF files from shared URLs, and SGF files with a line break between "(" and ";", now open.
-• When the player names are placeholders such as "Black" and "White", the names are read from the game name.
+• Signed in to OGS? Open your own games from "OGS games" in the menu (added to past games).
+• Added AGA rules, selectable at the bottom left of the board, and a "Tap to confirm" stone placement option.
+• While KataGo thinks, a progress indicator shows next to its name instead of a popup. The player not to move is dimmed.
+• The score graph uses a log scale, so 9x9 differences are easier to see.
+• OGS games reconnect automatically and show the time left for stone removal.
