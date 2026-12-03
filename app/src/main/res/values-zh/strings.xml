@@ -36,6 +36,7 @@
     <string name="menu_content_description">菜单</string>
     <string name="maximize_board">最大化棋盘</string>
     <string name="restore_board">恢复布局</string>
+    <string name="menu_restore_board">取消最大化</string>
     <string name="close">关闭</string>
     <string name="menu_share_sgf">分享棋谱 (SGF)</string>
     <string name="menu_copy_sgf">复制棋谱 (SGF)</string>

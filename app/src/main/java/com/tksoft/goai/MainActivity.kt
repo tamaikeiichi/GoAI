@@ -386,9 +386,16 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             MenuButton { showMenu = true }
-                            PlayerChip(vm, Stone.BLACK) { editingName = it }
-                            PlayerChip(vm, Stone.WHITE) { editingName = it }
-                            Spacer(modifier = Modifier.weight(1f))
+                            // 対局者は残りの幅に収め、名前が長ければ省略する。
+                            // 収めないと右端のボタンが押しつぶされて小さくなる
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                PlayerChip(vm, Stone.BLACK, Modifier.weight(1f, fill = false)) { editingName = it }
+                                PlayerChip(vm, Stone.WHITE, Modifier.weight(1f, fill = false)) { editingName = it }
+                            }
                             // bottomBar の形勢グラフの左右にある矢印と同じ、前の手・次の手 (長押しで連続)
                             val path = vm.currentPath
                             val index = path.indexOf(vm.currentNode).coerceAtLeast(0)
@@ -631,6 +638,16 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(Icons.Outlined.Download, text = { Text(stringResource(R.string.menu_import_history)) }, enabled = free) {
                     showImportChooser = true
                     showMenu = false
+                }
+                // 盤の最大化 / 解除 (最大化できる横長の画面のときだけ)
+                if (isWide) {
+                    MenuItem(
+                        if (showMaximized) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        text = { Text(stringResource(if (showMaximized) R.string.menu_restore_board else R.string.maximize_board)) }
+                    ) {
+                        showMenu = false
+                        maximized = !showMaximized
+                    }
                 }
                 MenuItem(Icons.Outlined.Info, text = { Text(stringResource(R.string.about)) }) {
                     showMenu = false
@@ -1245,11 +1262,11 @@ private fun timeLeftText(vm: GameViewModel, color: Stone): String? {
 
 /** 最大化したときの1行目に並べる対局者 (石・名前・アゲハマ・残り時間)。名前をタップすると編集できる */
 @Composable
-private fun PlayerChip(vm: GameViewModel, stone: Stone, onEditName: (Stone) -> Unit) {
+private fun PlayerChip(vm: GameViewModel, stone: Stone, modifier: Modifier = Modifier, onEditName: (Stone) -> Unit) {
     val game = vm.game
     val dimmed = vm.result == null && game.toPlay != stone
     Row(
-        modifier = Modifier.clickable { onEditName(stone) }.padding(horizontal = 4.dp, vertical = 4.dp),
+        modifier = modifier.clickable { onEditName(stone) }.padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1260,13 +1277,19 @@ private fun PlayerChip(vm: GameViewModel, stone: Stone, onEditName: (Stone) -> U
             style = MaterialTheme.typography.titleMedium,
             // 手番は太さではなく、手番でない側を薄くして示す (太さを変えると名前の幅が変わってちらつくため)
             color = if (dimmed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.Unspecified,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // 幅が足りないときは名前から縮める
+            modifier = Modifier.weight(1f, fill = false)
         )
         Text(
             text = capturesText(stone, if (stone == Stone.BLACK) game.capturedByBlack else game.capturedByWhite, vm.settings.komi),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // 名前とアゲハマで幅を分け合う (アゲハマが幅を取りきって名前が消えないように)
+            modifier = Modifier.weight(1f, fill = false)
         )
         timeLeftText(vm, stone)?.let {
             Text(
