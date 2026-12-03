@@ -286,7 +286,9 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
         }
     }
     val isWide = layout != ScreenLayout.PORTRAIT
-    val showMaximized = maximized && isWide
+    // 最大化できるのは正方形の画面だけ。横長の画面はもともと盤が画面の高さいっぱいなので、最大化しても盤は大きくならない
+    val canMaximize = layout == ScreenLayout.SQUARE
+    val showMaximized = maximized && canMaximize
     // landscape では形勢グラフとボタンを下部バーではなく右の列の下に置き、盤を画面の高さいっぱいに大きくする
     val sidePanel = layout == ScreenLayout.LANDSCAPE && !showMaximized
     BackHandler(enabled = showMaximized) { maximized = false }
@@ -373,17 +375,15 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
         ) { innerPadding ->
             if (showMaximized) {
                 // 最大化: 1行目にメニュー・両対局者 (名前とアゲハマ)・元に戻すボタン、その下に盤を残りの高さいっぱいに置く
-                BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(8.dp)) {
-                    val headerHeight = 48.dp
-                    val gap = 8.dp
-                    val boardWidth = minOf(maxWidth, (maxHeight - headerHeight - gap) / BOARD_CELL_ASPECT).coerceAtLeast(0.dp)
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(8.dp)) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(gap)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // 1行目の高さは中身 (名前とアゲハマの2行) に合わせる。文字を大きくしていても欠けないように
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(headerHeight),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
@@ -412,7 +412,11 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                                 Icon(Icons.Filled.FullscreenExit, stringResource(R.string.restore_board))
                             }
                         }
-                        Board(vm, Modifier.width(boardWidth))
+                        // 盤は1行目の残りの高さに収める
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            val boardWidth = minOf(maxWidth, maxHeight / BOARD_CELL_ASPECT).coerceAtLeast(0.dp)
+                            Board(vm, Modifier.width(boardWidth))
+                        }
                     }
                 }
             } else if (isWide) {
@@ -443,9 +447,11 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                                 Box(modifier = Modifier.weight(1f)) {
                                     PlayerSection(vm, top = true, alignStart = true) { editingName = it }
                                 }
-                                // 右上の最大化ボタン
-                                IconButton(onClick = { maximized = true }) {
-                                    Icon(Icons.Filled.Fullscreen, stringResource(R.string.maximize_board))
+                                // 右上の最大化ボタン (正方形の画面のときだけ)
+                                if (canMaximize) {
+                                    IconButton(onClick = { maximized = true }) {
+                                        Icon(Icons.Filled.Fullscreen, stringResource(R.string.maximize_board))
+                                    }
                                 }
                             }
                             Column(
@@ -641,11 +647,12 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     showImportChooser = true
                     showMenu = false
                 }
-                // 盤の最大化 / 解除 (最大化できる横長の画面のときだけ)
+                // 盤の最大化 / 解除 (幅のある画面のとき。横長の画面では最大化しても盤が大きくならないので薄くして押せなくする)
                 if (isWide) {
                     MenuItem(
                         if (showMaximized) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                        text = { Text(stringResource(if (showMaximized) R.string.menu_restore_board else R.string.maximize_board)) }
+                        text = { Text(stringResource(if (showMaximized) R.string.menu_restore_board else R.string.maximize_board)) },
+                        enabled = canMaximize,
                     ) {
                         showMenu = false
                         maximized = !showMaximized
@@ -1282,39 +1289,43 @@ private fun timeLeftText(vm: GameViewModel, color: Stone): String? {
 private fun PlayerChip(vm: GameViewModel, stone: Stone, modifier: Modifier = Modifier, onEditName: (Stone) -> Unit) {
     val game = vm.game
     val dimmed = vm.result == null && game.toPlay != stone
+    // 1行目に石・名前、2行目にアゲハマ (とコミ)・残り時間。横に並べるより幅を取らないので、省略されにくい
     Row(
-        modifier = modifier.clickable { onEditName(stone) }.padding(horizontal = 4.dp, vertical = 4.dp),
+        modifier = modifier.clickable { onEditName(stone) }.padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         StoneIcon(stone, Modifier.size(18.dp))
-        vm.flagOf(if (stone == Stone.BLACK) vm.blackName else vm.whiteName)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        Text(
-            text = playerName(if (stone == Stone.BLACK) vm.blackName else vm.whiteName, stone),
-            style = MaterialTheme.typography.titleMedium,
-            // 手番は太さではなく、手番でない側を薄くして示す (太さを変えると名前の幅が変わってちらつくため)
-            color = if (dimmed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.Unspecified,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // 幅が足りないときは名前から縮める
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        Text(
-            text = capturesText(stone, if (stone == Stone.BLACK) game.capturedByBlack else game.capturedByWhite, vm.settings.komi),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // 名前とアゲハマで幅を分け合う (アゲハマが幅を取りきって名前が消えないように)
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        timeLeftText(vm, stone)?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                vm.flagOf(if (stone == Stone.BLACK) vm.blackName else vm.whiteName)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                Text(
+                    text = playerName(if (stone == Stone.BLACK) vm.blackName else vm.whiteName, stone),
+                    style = MaterialTheme.typography.titleMedium,
+                    // 手番は太さではなく、手番でない側を薄くして示す (太さを変えると名前の幅が変わってちらつくため)
+                    color = if (dimmed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.Unspecified,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = capturesText(stone, if (stone == Stone.BLACK) game.capturedByBlack else game.capturedByWhite, vm.settings.komi),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                timeLeftText(vm, stone)?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
