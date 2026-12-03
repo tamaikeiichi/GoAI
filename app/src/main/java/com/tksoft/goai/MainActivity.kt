@@ -110,6 +110,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -433,7 +435,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                         Column(Modifier.width(menuWidth).fillMaxHeight()) {
                             MenuButton(Modifier.padding(top = 4.dp)) { showMenu = true }
                             Spacer(Modifier.weight(1f))
-                            RulesLabel(vm)
+                            RulesLabel(vm, Modifier.fillMaxWidth(), narrow = true)
                         }
                         Board(vm, Modifier.width(boardWidth))
                         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -1124,20 +1126,34 @@ private fun <T> SmallSelector(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /**
+     * 狭い列 (横長の画面のメニューボタンの列) に置くとき。単語はハイフンを入れて音節の区切りで折り返し、
+     * ▼ は文字の下に置く
+     */
+    narrow: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(enabled = enabled) { open = true }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-        ) {
-            Text(label(current), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (enabled) {
-                Icon(Icons.Filled.ArrowDropDown, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val itemModifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = enabled) { open = true }
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        val style = MaterialTheme.typography.labelMedium
+        if (narrow) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = itemModifier) {
+                // 1語が列に入りきらないとき ("Japanese" など) は、音節の区切りでハイフンを入れて折り返す
+                Text(
+                    label(current),
+                    style = style.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph),
+                    color = color,
+                    textAlign = TextAlign.Center,
+                )
+                if (enabled) Icon(Icons.Filled.ArrowDropDown, null, modifier = Modifier.size(16.dp), tint = color)
             }
+        } else Row(verticalAlignment = Alignment.CenterVertically, modifier = itemModifier) {
+            Text(label(current), style = style, color = color)
+            if (enabled) Icon(Icons.Filled.ArrowDropDown, null, modifier = Modifier.size(16.dp), tint = color)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { o ->
@@ -1159,8 +1175,9 @@ private fun <T> SmallSelector(
  * OGS の対局中は対局で決まったルールなので、選べない
  */
 @Composable
-private fun RulesLabel(vm: GameViewModel, modifier: Modifier = Modifier) {
+private fun RulesLabel(vm: GameViewModel, modifier: Modifier = Modifier, narrow: Boolean = false) {
     SmallSelector(
+        narrow = narrow,
         current = vm.settings.rules,
         options = Rules.entries,
         label = { stringResource(it.label) },

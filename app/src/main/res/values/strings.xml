@@ -21,9 +21,9 @@
     <string name="result_forfeit">%1$s wins by forfeit</string>
     <string name="result_points">%1$s wins by %2$s</string>
     <string name="rules">Rules</string>
-    <string name="rules_japanese">Japanese</string>
-    <string name="rules_chinese">Chinese</string>
-    <string name="rules_aga">AGA</string>
+    <string name="rules_japanese">Japanese rules</string>
+    <string name="rules_chinese">Chinese rules</string>
+    <string name="rules_aga">AGA rules</string>
     <string name="handicap">Handicap</string>
     <string name="handicap_none">None</string>
     <string name="komi">Komi</string>
