@@ -1,6 +1,6 @@
 # GoAI (囲碁棋譜解析+OGS)
 
-日本語 | [English](README.en.md) | [한국어](README.ko.md) | [中文](README.zh.md)
+日本語 | [English](README.en.md) | [한국어](README.ko.md) | [简体中文](README.zh.md) | [繁體中文](README.zh-Hant.md)
 
 無料・オープンソースの囲碁アプリ (Android / Kotlin / Jetpack Compose)。5路から21路まで (5・7・9・13・19・21路) の盤に対応。
 AI には [KataGo](https://github.com/lightvector/KataGo) を使い、端末上 (CPU, Eigen バックエンド) だけで動作します。

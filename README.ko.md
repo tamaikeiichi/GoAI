@@ -1,6 +1,6 @@
 # GoAI (바둑 기보 분석+OGS)
 
-[日本語](README.md) | [English](README.en.md) | 한국어 | [中文](README.zh.md)
+[日本語](README.md) | [English](README.en.md) | 한국어 | [简体中文](README.zh.md) | [繁體中文](README.zh-Hant.md)
 
 Android용 무료 오픈 소스 바둑 앱 (Kotlin / Jetpack Compose). 5줄부터 21줄까지 (5·7·9·13·19·21줄) 바둑판을 지원합니다.
 AI는 [KataGo](https://github.com/lightvector/KataGo)를 사용하며, 기기 안 (CPU, Eigen 백엔드)에서만 동작합니다.

@@ -1,6 +1,6 @@
 # GoAI (围棋棋谱分析+OGS)
 
-[日本語](README.md) | [English](README.en.md) | [한국어](README.ko.md) | 中文
+[日本語](README.md) | [English](README.en.md) | [한국어](README.ko.md) | 简体中文 | [繁體中文](README.zh-Hant.md)
 
 免费开源的 Android 围棋应用 (Kotlin / Jetpack Compose),支持 5 路到 21 路 (5、7、9、13、19、21 路) 棋盘。
 AI 使用 [KataGo](https://github.com/lightvector/KataGo),完全在设备上 (CPU,Eigen 后端) 运行。
