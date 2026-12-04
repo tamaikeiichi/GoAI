@@ -144,6 +144,8 @@ data class KifuHistoryEntry(
     val savedAt: Long,
     val moveCount: Int,
     val gameDate: String? = null,
+    // 盤の大きさ (路)。0 は不明 (盤の大きさを記録する前の index.json)
+    val size: Int = 0,
     val displayDate: String = "",
     // 削除した時刻。null でなければゴミ箱に入っていて、TRASH_RETENTION_MS 後に完全に削除される
     val deletedAt: Long? = null
@@ -204,6 +206,7 @@ object KifuHistoryManager {
                         savedAt = savedAt,
                         moveCount = obj.optInt("moveCount", 0),
                         gameDate = gameDate,
+                        size = obj.optInt("size", 0),
                         displayDate = computeDisplayDate(gameDate, savedAt),
                         deletedAt = obj.optLong("deletedAt", 0L).takeIf { it > 0L }
                     )
@@ -211,13 +214,34 @@ object KifuHistoryManager {
             }
         } catch (e: Exception) { emptyList() }
 
-        val reconciled = reconcileWithOrphanFiles(context, parsed)
+        val reconciled = fillMissingSizes(context, reconcileWithOrphanFiles(context, parsed))
         // ゴミ箱に入れてから一定時間たったものは完全に削除する
         val now = System.currentTimeMillis()
         val (expired, kept) = reconciled.partition { it.deletedAt != null && now - it.deletedAt >= TRASH_RETENTION_MS }
         expired.forEach { kifuFile(context, it.id).delete() }
-        if (kept.size != parsed.size) saveIndex(context, kept)
+        if (kept.size != parsed.size || reconciled.count { it.size == 0 } != parsed.count { it.size == 0 }) saveIndex(context, kept)
         return kept
+    }
+
+    private val sizeRegex = Regex("\"size\"\\s*:\\s*(\\d+)")
+
+    /**
+     * 盤の大きさを記録する前の index.json の棋譜は、棋譜ファイルの先頭 (KifuJson は "size" を最初に書く) から読んで補う。
+     * 1度補えば index.json に残るので、読むのは最初の1回だけ
+     */
+    private fun fillMissingSizes(context: Context, entries: List<KifuHistoryEntry>): List<KifuHistoryEntry> {
+        if (entries.none { it.size == 0 }) return entries
+        return entries.map { e ->
+            if (e.size != 0) return@map e
+            val size = try {
+                kifuFile(context, e.id).reader().use { r ->
+                    val buf = CharArray(64)
+                    val n = r.read(buf)
+                    if (n <= 0) null else sizeRegex.find(String(buf, 0, n))?.groupValues?.get(1)?.toIntOrNull()
+                }
+            } catch (_: Exception) { null }
+            if (size != null) e.copy(size = size) else e
+        }
     }
 
     // index.json の破損・欠落や、保存処理の途中終了で index に登録され損ねた
@@ -238,7 +262,8 @@ object KifuHistoryManager {
                 KifuHistoryEntry(
                     id = id, blackName = r.blackName, whiteName = r.whiteName, gameResult = mainLineResult(r.root),
                     savedAt = savedAt, moveCount = countMainLineMoves(r.root),
-                    gameDate = r.gameDate, displayDate = computeDisplayDate(r.gameDate, savedAt)
+                    gameDate = r.gameDate, displayDate = computeDisplayDate(r.gameDate, savedAt),
+                    size = r.root.game.size
                 )
             } catch (e: Exception) { null }
         }
@@ -259,6 +284,7 @@ object KifuHistoryManager {
                 put("gameResult", e.gameResult)
                 put("savedAt", e.savedAt)
                 put("moveCount", e.moveCount)
+                if (e.size > 0) put("size", e.size)
                 e.gameDate?.let { put("gameDate", it) }
                 e.deletedAt?.let { put("deletedAt", it) }
             })
@@ -275,19 +301,19 @@ object KifuHistoryManager {
      */
     fun saveOrUpdateAsync(
         context: Context, id: String, treeJson: String, blackName: String, whiteName: String,
-        gameResult: String, gameDate: String?, moveCount: Int,
+        gameResult: String, gameDate: String?, moveCount: Int, size: Int,
     ) {
         val appContext = context.applicationContext
         writer.execute {
             try {
-                saveOrUpdate(appContext, id, treeJson, blackName, whiteName, gameResult, gameDate, moveCount)
+                saveOrUpdate(appContext, id, treeJson, blackName, whiteName, gameResult, gameDate, moveCount, size)
             } catch (_: Exception) {}
         }
     }
 
     private fun saveOrUpdate(
         context: Context, id: String, treeJson: String, blackName: String, whiteName: String,
-        gameResult: String, gameDate: String?, moveCount: Int,
+        gameResult: String, gameDate: String?, moveCount: Int, size: Int,
     ) = synchronized(lock) {
         // 先に index を読み込んでおく。書き込み後に loadIndex すると、まだ index に登録されていない
         // このファイルを reconcileWithOrphanFiles が孤児ファイルとみなし、重複エントリを作ってしまう
@@ -302,6 +328,7 @@ object KifuHistoryManager {
             gameResult = gameResult, savedAt = savedAt,
             moveCount = moveCount,
             gameDate = gameDate,
+            size = size,
             displayDate = computeDisplayDate(gameDate, savedAt),
             deletedAt = existing?.deletedAt
         ))
@@ -466,7 +493,8 @@ object KifuHistoryManager {
                     savedAt = savedAt,
                     moveCount = countMainLineMoves(record.root),
                     gameDate = loaded.date,
-                    displayDate = computeDisplayDate(loaded.date, savedAt)
+                    displayDate = computeDisplayDate(loaded.date, savedAt),
+                    size = record.root.game.size,
                 ))
                 imported++
             } catch (e: Exception) {

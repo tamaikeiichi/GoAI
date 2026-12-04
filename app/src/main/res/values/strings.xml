@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Go Game Analysis+OGS</string>
     <string name="pass">Pass</string>
+    <string name="pass_black">Black passes</string>
+    <string name="pass_white">White passes</string>
     <string name="resign">Resign</string>
     <string name="about">About</string>
     <string name="licenses">Open source licenses</string>

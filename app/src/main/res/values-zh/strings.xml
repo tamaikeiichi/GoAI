@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">围棋棋谱分析+OGS</string>
     <string name="pass">停一手</string>
+    <string name="pass_black">黑方停一手</string>
+    <string name="pass_white">白方停一手</string>
     <string name="resign">认输</string>
     <string name="about">关于</string>
     <string name="licenses">开源许可</string>

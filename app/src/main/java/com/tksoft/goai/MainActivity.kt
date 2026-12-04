@@ -959,6 +959,13 @@ private fun HistoryDialog(onDismiss: () -> Unit, onOpen: (String, KifuRecord) ->
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                            if (entry.size > 0) {
+                                                Text(
+                                                    stringResource(R.string.ogs_games_size, entry.size),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                             if (entry.moveCount > 0) {
                                                 Text(
                                                     stringResource(R.string.history_move_count, entry.moveCount),
@@ -1398,6 +1405,7 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
                 )
             }
         }
+        PassPopup(vm.passNotice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
         // 読み込み中は bottomBar のボタン (「準備中」) で分かるので、盤には起動に失敗したときだけ出す
         when (val s = vm.engineStatus) {
             is EngineStatus.Error -> Text(
@@ -1409,6 +1417,42 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
         }
     }
 }
+
+/** パスが打たれたら盤の上の方に「黒番パス」「白番パス」を出し、しばらくしたら薄くして消す */
+@Composable
+private fun PassPopup(notice: GameViewModel.PassNotice?, modifier: Modifier) {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        alpha.snapTo(1f)
+        delay(PASS_POPUP_SHOW_MS)
+        alpha.animateTo(0f, tween(PASS_POPUP_FADE_MS))
+    }
+    if (notice == null || alpha.value == 0f) return
+    Surface(
+        modifier = modifier.alpha(alpha.value),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            StoneIcon(notice.color, Modifier.size(20.dp))
+            Text(
+                stringResource(if (notice.color == Stone.BLACK) R.string.pass_black else R.string.pass_white),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+    }
+}
+
+// 合わせて 3 秒ほどで消える
+private const val PASS_POPUP_SHOW_MS = 2000L
+private const val PASS_POPUP_FADE_MS = 1000
 
 /** 「決定」で打つときの決定ボタン。盤のすぐ下に出す */
 @Composable

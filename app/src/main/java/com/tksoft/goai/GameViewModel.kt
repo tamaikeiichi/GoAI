@@ -207,6 +207,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     var autoAnalyzing by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
+
+    /** パスが打たれたら盤の上に「黒番パス」などを少しの間出す。同じ色が続けてパスしても出し直せるよう、毎回新しく作る */
+    class PassNotice(val color: Stone)
+    var passNotice by mutableStateOf<PassNotice?>(null)
+        private set
+
+    private fun noticeIfPass(node: GoNode) {
+        val m = node.move ?: return
+        if (m.move is Move.Pass) passNotice = PassNotice(m.color)
+    }
     var engineName by mutableStateOf("")
         private set
 
@@ -584,6 +594,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         }
         unpin()
         currentNode = next
+        noticeIfPass(next)
         saveKifu()
         viewModelScope.launch {
             when {
@@ -912,6 +923,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             best?.let { next.setEvaluation(it) }
             engineGame = next.game
             currentNode = next
+            noticeIfPass(next)
             saveKifu()
             if (settings.rules.isEndedByPasses(next.game)) finishByScoring()
         } finally {
@@ -1041,6 +1053,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             KifuHistoryManager.saveOrUpdateAsync(
                 getApplication(), id, json, blackName, whiteName,
                 KifuHistoryManager.mainLineResult(root), gameDate, KifuHistoryManager.countMainLineMoves(root),
+                root.game.size,
             )
         }
     }
@@ -1438,6 +1451,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         g.moves = g.moves + OgsCoord.decodeMove(arr)
         g.pending = null
         syncOgsTree(g)
+        noticeIfPass(currentNode)
     }
 
     private fun onOgsClock(g: OgsGame, obj: JSONObject) {

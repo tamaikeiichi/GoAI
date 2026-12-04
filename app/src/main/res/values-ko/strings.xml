@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">바둑 기보 분석+OGS</string>
     <string name="pass">패스</string>
+    <string name="pass_black">흑 패스</string>
+    <string name="pass_white">백 패스</string>
     <string name="resign">기권</string>
     <string name="about">정보</string>
     <string name="licenses">오픈 소스 라이선스</string>

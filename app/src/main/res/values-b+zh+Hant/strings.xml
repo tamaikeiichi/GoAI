@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">圍棋棋譜分析+OGS</string>
     <string name="pass">虛手</string>
+    <string name="pass_black">黑方虛手</string>
+    <string name="pass_white">白方虛手</string>
     <string name="resign">認輸</string>
     <string name="about">關於</string>
     <string name="licenses">開放原始碼授權</string>
