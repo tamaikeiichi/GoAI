@@ -1,6 +1,6 @@
 # GoAI
 
-[日本語](README.md) | English
+[日本語](README.md) | English | [한국어](README.ko.md) | [中文](README.zh.md)
 
 A free, open source Go (baduk / weiqi) app for Android (Kotlin / Jetpack Compose), supporting 9x9, 13x13 and 19x19 boards.
 The AI is [KataGo](https://github.com/lightvector/KataGo), running fully on-device (CPU, Eigen backend).
