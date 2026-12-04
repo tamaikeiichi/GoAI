@@ -1,5 +1,7 @@
 # GoAI
 
+日本語 | [English](README.en.md)
+
 囲碁 AI アプリ (Android / Kotlin / Jetpack Compose)。9路・13路・19路盤に対応。
 AI には [KataGo](https://github.com/lightvector/KataGo) を使い、端末上 (CPU, Eigen バックエンド) だけで動作します。
 
