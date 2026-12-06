@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -170,7 +171,8 @@ fun OgsSearchDialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(dismissOnClickOutside = false),
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 背の低い画面 (横にしたスマホなど) でも全部見られるようにスクロールさせる
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (trouble) Icon(
                         Icons.Outlined.CloudOff, null,
@@ -491,7 +493,13 @@ fun OgsBotsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ogs_bots)) },
         text = {
+            // 条件の選択とボットの一覧は、どちらも自分の中でスクロールする。背の低い画面 (横長) では高さを分け合い、
+            // どちらかが画面を占めてもう一方が見えなくなることがないようにする
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 Text(
                     stringResource(R.string.ogs_bots_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -507,13 +515,15 @@ fun OgsBotsDialog(
                         FilterChip(speed == s, { speed = s }, { Text(stringResource(speedLabel(s))) })
                     }
                 }
+                }
+                HorizontalDivider()
                 if (bots.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 16.dp)) {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                         Spacer(Modifier.width(16.dp))
                         Text(stringResource(R.string.ogs_bots_loading), style = MaterialTheme.typography.bodyMedium)
                     }
-                } else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                } else Column(Modifier.heightIn(max = 360.dp).weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     // 受けてくれそうなボットを先に
                     val sorted = bots.sortedBy { it.timeControlFor(size, speed, prefs.system) == null }
                     sorted.forEach { bot ->

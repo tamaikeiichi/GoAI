@@ -480,8 +480,10 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                                     }
                                 }
                             }
-                            // 正方形に近い画面では、OGS の対局中は両対局者の間 (読み筋カードの所) にチャット欄を置く
-                            if (!sidePanel && vm.ogsGame != null) {
+                            // 正方形に近い画面では、OGS の対局中は両対局者の間 (読み筋カードの所) にチャット欄を置く。
+                            // 横長の画面では、OGS の対局中は読み筋カードを出さないので、その高さを下のチャット欄に回す
+                            if (sidePanel && vm.ogsGame != null) Spacer(Modifier.height(8.dp))
+                            else if (!sidePanel && vm.ogsGame != null) {
                                 OgsChat(vm, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), chatExpanded, toggleChat)
                             } else Column(
                                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -491,11 +493,16 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             }
                             // 横長の画面では、OGS の対局中は形勢グラフの上、下側の対局者の名前の右にチャット欄を置く
                             if (sidePanel && vm.ogsGame != null) {
-                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // 背の低い画面でも、残りの高さいっぱいに伸び縮みする (下のボタンを押し出さない)
+                                Row(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Box(modifier = Modifier.weight(0.42f)) {
                                         PlayerSection(vm, top = false, alignStart = true) { editingName = it }
                                     }
-                                    OgsChat(vm, Modifier.weight(0.58f).height(OGS_CHAT_HEIGHT_SIDE))
+                                    OgsChat(vm, Modifier.weight(0.58f).fillMaxHeight().heightIn(min = OGS_CHAT_MIN_HEIGHT_SIDE))
                                 }
                             } else PlayerSection(vm, top = false, alignStart = true) { editingName = it }
                             if (sidePanel) {
@@ -1005,7 +1012,8 @@ private fun HistoryDialog(onDismiss: () -> Unit, onOpen: (String, KifuRecord) ->
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        // 背の低い画面 (横にしたスマホなど) では、検索欄などを残して残りの高さに収める
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(filteredEntries, key = { it.id }) { entry ->
@@ -1158,7 +1166,8 @@ private fun OgsGamesDialog(vm: GameViewModel, onDismiss: () -> Unit) {
                     )
                 }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                    // 背の低い画面 (横にしたスマホなど) では、題名を残して残りの高さに収める
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(games, key = { it.id }) { g ->
@@ -1356,7 +1365,7 @@ private fun OgsChat(vm: GameViewModel, modifier: Modifier, expanded: Boolean = f
 }
 
 private val OGS_CHAT_MIN_HEIGHT_PORTRAIT = 140.dp
-private val OGS_CHAT_HEIGHT_SIDE = 200.dp
+private val OGS_CHAT_MIN_HEIGHT_SIDE = 120.dp
 
 /**
  * AI が考えている・地を数えているあいだ、画面の上に重ねるポップアップ (キャンセルできる)。
