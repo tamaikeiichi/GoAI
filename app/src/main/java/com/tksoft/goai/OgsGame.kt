@@ -70,6 +70,15 @@ class OgsGame(val id: Long) {
     var currentPlayerId by mutableLongStateOf(0L)
     /** 整地で死に石とした石 */
     var removed by mutableStateOf<Set<Pair<Int, Int>>>(emptySet())
+    /** 整地で自分が「同意」した死に石。死に石が変わらないあいだは整地のカードを隠す (変われば同意し直す) */
+    var acceptedRemoved by mutableStateOf<Set<Pair<Int, Int>>?>(null)
+    /**
+     * 整地に入ってから頼み直した gamedata が来たか。その後に来た時計の整地の期限だけを使う
+     * (整地に入る前後に来た時計の期限は、すぐ後に5分に戻ることがあるため)
+     */
+    var removalDataReceived = false
+    /** 整地の残り時間に使える時計が来たか。来るまでは残り時間を出さない */
+    var removalClockReady by mutableStateOf(false)
     var clock by mutableStateOf<JSONObject?>(null)
     /** 対局者どうしのチャット (古い順) */
     val chat = mutableStateListOf<OgsChatLine>()
@@ -122,7 +131,7 @@ class OgsGame(val id: Long) {
      * (持ち時間の残りが出てしまう) ので使わない。整地中でないか、期限が来ていなければ null
      */
     fun stoneRemovalLeft(now: Long): Double? {
-        if (phase != OgsPhase.STONE_REMOVAL) return null
+        if (phase != OgsPhase.STONE_REMOVAL || !removalClockReady) return null
         val exp = clock?.optLong("stone_removal_expiration", 0L)?.takeIf { it > 0 } ?: return null
         return ((exp - now).coerceAtLeast(0L)) / 1000.0
     }

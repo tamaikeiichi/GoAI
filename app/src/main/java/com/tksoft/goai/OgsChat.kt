@@ -3,6 +3,7 @@ package com.tksoft.goai
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -63,14 +64,14 @@ fun OgsChatPanel(
     canSend: Boolean,
     onSend: (String) -> Boolean,
     modifier: Modifier = Modifier,
+    /** 下部バーを隠して大きくしているか */
+    expanded: Boolean = false,
+    /** 吹き出しの所をタップしたとき (大きくする・元に戻す)。null ならタップしても何もしない */
+    onToggleExpand: (() -> Unit)? = null,
 ) {
     // アプリのテーマは標準のモーションなので、チャット欄だけ Expressive の弾むモーションを使う
     val motion = MotionScheme.expressive()
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
+    val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val listState = rememberLazyListState()
             // 新しい行が来たら一番下へ
@@ -100,9 +101,25 @@ fun OgsChatPanel(
                     }
                 }
             }
-            ChatInput(canSend, motion, onSend)
+            // 幅が狭いとき (正方形の画面の右の列など) は送信ボタンを小さくして、入力欄の幅を残す
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                ChatInput(canSend, motion, compact = maxWidth < COMPACT_WIDTH, onSend = onSend)
+            }
         }
     }
+    // 入力欄と送信ボタンは自分でタップを受けるので、それ以外 (吹き出しの所) のタップで大きさを切り替える
+    if (onToggleExpand != null) Surface(
+        onClick = onToggleExpand,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = content,
+    ) else Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = content,
+    )
 }
 
 /** まだ誰も書いていないとき: クッキー型の中の吹き出しの絵と一言 */
@@ -215,7 +232,8 @@ private fun Avatar(name: String) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChatInput(canSend: Boolean, motion: MotionScheme, onSend: (String) -> Boolean) {
+private fun ChatInput(canSend: Boolean, motion: MotionScheme, compact: Boolean, onSend: (String) -> Boolean) {
+    val height = if (compact) INPUT_HEIGHT_COMPACT else INPUT_HEIGHT
     var text by rememberSaveable { mutableStateOf("") }
     val ready = canSend && text.isNotBlank()
     fun send() {
@@ -237,9 +255,12 @@ private fun ChatInput(canSend: Boolean, motion: MotionScheme, onSend: (String) -
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() }),
-                modifier = Modifier.fillMaxWidth().heightIn(min = INPUT_HEIGHT),
+                modifier = Modifier.fillMaxWidth().heightIn(min = height),
                 decorationBox = { inner ->
-                    Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(
+                        Modifier.heightIn(min = height).padding(horizontal = if (compact) 14.dp else 20.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
                         if (text.isEmpty()) Text(
                             stringResource(R.string.ogs_chat_hint),
                             style = textStyle,
@@ -257,16 +278,22 @@ private fun ChatInput(canSend: Boolean, motion: MotionScheme, onSend: (String) -
             shapes = IconButtonDefaults.shapes(),
             enabled = ready,
             modifier = Modifier
-                .size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide))
+                .size(
+                    if (compact) IconButtonDefaults.smallContainerSize(IconButtonDefaults.IconButtonWidthOption.Uniform)
+                    else IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)
+                )
                 .graphicsLayer { scaleX = scale; scaleY = scale },
         ) {
-            Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.ogs_chat_send), Modifier.size(24.dp))
+            Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.ogs_chat_send), Modifier.size(if (compact) 20.dp else 24.dp))
         }
     }
 }
 
 private val AVATAR_SIZE = 28.dp
 private val INPUT_HEIGHT = 56.dp
+private val INPUT_HEIGHT_COMPACT = 40.dp
+/** これより狭ければ送信ボタンを小さくする */
+private val COMPACT_WIDTH = 260.dp
 
 /** OGS のチャットの1行の長さの上限 (サイトの入力欄と同じくらい) */
 private const val MAX_CHAT_LENGTH = 500

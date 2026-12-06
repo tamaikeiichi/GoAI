@@ -159,4 +159,20 @@
     <string name="ogs_chat_send">发送</string>
     <string name="ogs_chat_empty">还没有消息</string>
     <string name="ogs_chat_move">第%1$d手</string>
+    <string name="ogs_activity_waiting">现在有人在等待</string>
+    <string name="ogs_activity_popular">最近30分钟常被选择</string>
+    <string name="ogs_search_disconnected">未连接到 OGS，正在重新连接…</string>
+    <string name="ogs_search_no_reply">OGS 没有回应，网络可能不稳定</string>
+    <string name="ogs_search_sending">正在向 OGS 发送请求…</string>
+    <string name="ogs_search_elapsed">已搜索 %1$s</string>
+    <string name="ogs_search_waiting_title">棋力范围内以其他条件等待的人：</string>
+    <string name="ogs_search_waiting_entry">%1$s：%2$d 人</string>
+    <string name="ogs_search_waiting_none">目前棋力范围内没有人在等待</string>
+    <string name="ogs_resume_check_failed">无法向 OGS 确认上一局是否仍在进行，请重试</string>
+    <string name="ogs_bots">与 OGS 机器人对局</string>
+    <string name="ogs_bots_note">不计等级分·分先。不接受这些条件的机器人显示为灰色</string>
+    <string name="ogs_bots_loading">正在获取机器人列表…</string>
+    <string name="ogs_bot_waiting">正在等待 %1$s 接受…</string>
+    <string name="ogs_bot_no_reply">%1$s 没有接受对局</string>
+    <string name="ogs_bot_challenge_failed">无法发送挑战：%1$s</string>
 </resources>

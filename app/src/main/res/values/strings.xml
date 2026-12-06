@@ -159,4 +159,20 @@
     <string name="ogs_chat_send">Send</string>
     <string name="ogs_chat_empty">No messages yet</string>
     <string name="ogs_chat_move">Move %1$d</string>
+    <string name="ogs_activity_waiting">Players are waiting now</string>
+    <string name="ogs_activity_popular">Often chosen in the last 30 min</string>
+    <string name="ogs_search_disconnected">Not connected to OGS. Reconnecting…</string>
+    <string name="ogs_search_no_reply">No reply from OGS. The connection may be unstable.</string>
+    <string name="ogs_search_sending">Sending your request to OGS…</string>
+    <string name="ogs_search_elapsed">Searching for %1$s</string>
+    <string name="ogs_search_waiting_title">Players in your rank range waiting with other settings:</string>
+    <string name="ogs_search_waiting_entry">%1$s: %2$d</string>
+    <string name="ogs_search_waiting_none">No players in your rank range are waiting right now</string>
+    <string name="ogs_resume_check_failed">Couldn\'t check with OGS whether your previous game is still in progress. Please try again.</string>
+    <string name="ogs_bots">Play an OGS bot</string>
+    <string name="ogs_bots_note">Unranked, even game. Bots that would not accept these settings are grayed out.</string>
+    <string name="ogs_bots_loading">Getting the list of bots…</string>
+    <string name="ogs_bot_waiting">Waiting for %1$s to accept…</string>
+    <string name="ogs_bot_no_reply">%1$s did not accept the game</string>
+    <string name="ogs_bot_challenge_failed">Could not send the challenge: %1$s</string>
 </resources>

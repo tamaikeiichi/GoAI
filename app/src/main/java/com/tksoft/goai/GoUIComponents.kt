@@ -1,5 +1,8 @@
 package com.tksoft.goai
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,13 +71,17 @@ fun getPvContentColor(rank: Int): Color {
  */
 @Composable
 fun PvInfoCard(
-    rank: Int, mover: Stone, actualStone: Stone?, firstMove: String, evaluation: String, selected: Boolean,
+    rank: Int, mover: Stone, actualStone: Stone?, firstMove: String, evaluation: String,
+    /** ほかのカードが選ばれている (このカードは選ばれていない)。そのときはやや透かして、選んだカードを目立たせる */
+    dimmed: Boolean,
     compact: Boolean = false, onTap: () -> Unit,
 ) {
+    val alpha by animateFloatAsState(if (dimmed) 0.45f else 1f, label = "pvCardAlpha")
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .graphicsLayer { this.alpha = alpha }
             .clickable { onTap() },
         colors = CardDefaults.cardColors(
             containerColor = getPvColor(rank)
@@ -84,8 +91,9 @@ fun PvInfoCard(
             CandidateIcon("$rank", getPvColor(rank), getPvContentColor(rank), mover, actualStone, Modifier.size(24.dp))
             Text(
                 text = firstMove,
+                // 座標は太字にしない (選んだカードは、ほかのカードを透かして示す)
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier.widthIn(min = 56.dp)
             )
         }
@@ -93,7 +101,6 @@ fun PvInfoCard(
             Text(
                 text = evaluation,
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (selected) FontWeight.Bold else null
             )
         }
         if (compact) {
