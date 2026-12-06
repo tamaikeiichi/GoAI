@@ -155,4 +155,8 @@
     <string name="menu_undo_delete">元に戻す</string>
     <string name="ogs_reconnecting">OGS に再接続中…</string>
     <string name="ogs_move_not_delivered">手が OGS に届かなかったので、もう一度打ってください</string>
+    <string name="ogs_chat_hint">相手にメッセージ</string>
+    <string name="ogs_chat_send">送信</string>
+    <string name="ogs_chat_empty">まだメッセージはありません</string>
+    <string name="ogs_chat_move">%1$d手目</string>
 </resources>

@@ -1299,7 +1299,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     }
 
     private fun sendGameConnect(id: Long) =
-        ogs.send("game/connect", JSONObject().put("game_id", id).put("chat", false))
+        ogs.send("game/connect", JSONObject().put("game_id", id).put("chat", true))
 
     override fun onOgsConnection(connected: Boolean) {
         ogsConnected = connected
@@ -1347,6 +1347,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                         if (OgsPhase.of(obj.optString("phase")) == OgsPhase.FINISHED) sendGameConnect(g.id)
                     }
                     "reset" -> sendGameConnect(g.id)
+                    "chat" -> (data as? JSONObject)?.let { onOgsChat(g, it) }
+                    // サーバーがチャットを消したとき
+                    "reset-chats" -> g.chat.clear()
+                    "chat/remove" -> (data as? JSONObject)?.optJSONArray("chat_ids")?.let { ids ->
+                        val removed = (0 until ids.length()).map { ids.optString(it) }.toSet()
+                        g.chat.removeAll { it.id in removed }
+                    }
                     "error" -> {
                         message = str(R.string.ogs_error, data?.toString() ?: "")
                         // 送った手が断られたかもしれないので、サーバーの局面に戻す
@@ -1358,6 +1365,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                 }
             }
         }
+    }
+
+    private fun onOgsChat(g: OgsGame, obj: JSONObject) {
+        // 対局者どうしの main だけを出す (観戦者のチャットは対局中の対局者には見せない)
+        val channel = obj.optString("channel", "main")
+        if (channel != "main") return
+        val line = OgsChatLine.parse(obj.optJSONObject("line") ?: obj) ?: return
+        // つなぎ直したときに同じ行がもう一度来ても重ねない
+        if (g.chat.any { it.id == line.id }) return
+        g.chat.add(line)
+    }
+
+    /** 対局のチャットに書く。サーバーから game/<id>/chat で返ってきたものを出すので、ここでは足さない */
+    fun sendOgsChat(text: String): Boolean {
+        val g = ogsGame ?: return false
+        val body = text.trim()
+        if (body.isEmpty() || g.myColor == null) return false
+        if (!ogsConnected) { message = str(R.string.ogs_reconnecting); return false }
+        ogs.send(
+            "game/chat",
+            JSONObject().put("game_id", g.id).put("type", "main").put("move_number", g.moves.size).put("body", body)
+        )
+        return true
     }
 
     private fun startOgsGame(id: Long) {

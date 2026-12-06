@@ -155,4 +155,8 @@
     <string name="menu_undo_delete">復原刪除</string>
     <string name="ogs_reconnecting">正在重新連線 OGS…</string>
     <string name="ogs_move_not_delivered">這一手沒有送達 OGS，請重新落子。</string>
+    <string name="ogs_chat_hint">傳訊息給對手</string>
+    <string name="ogs_chat_send">傳送</string>
+    <string name="ogs_chat_empty">還沒有訊息</string>
+    <string name="ogs_chat_move">第%1$d手</string>
 </resources>

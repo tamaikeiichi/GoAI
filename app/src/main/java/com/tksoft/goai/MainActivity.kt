@@ -60,6 +60,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -348,6 +354,11 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
+            // 縦長の画面では、OGS の対局中は形勢グラフの上にチャット欄を置く
+            if (layout == ScreenLayout.PORTRAIT && vm.ogsGame != null) {
+                OgsChat(vm, Modifier.fillMaxWidth().height(OGS_CHAT_HEIGHT_PORTRAIT))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             KifuTreeSection(
                 vm.currentNode, vm.currentPath,
                 moveTime = KifuTime.consumed(vm.currentNode, vm.timeSettings)?.let { KifuTime.format(it) },
@@ -369,7 +380,10 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(modifier = Modifier.navigationBarsPadding()) { controls() }
+                    // 縦長の画面ではチャット欄が下部バーにあるので、キーボードの上まで持ち上げる
+                    val insets = if (layout == ScreenLayout.PORTRAIT) WindowInsets.navigationBars.union(WindowInsets.ime)
+                    else WindowInsets.navigationBars
+                    Box(modifier = Modifier.windowInsetsPadding(insets)) { controls() }
                 }
             }
         ) { innerPadding ->
@@ -442,7 +456,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             RulesLabel(vm, Modifier.fillMaxWidth(), narrow = true)
                         }
                         Board(vm, Modifier.width(boardWidth))
-                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        // チャット欄に書くとき、右の列をキーボードの上に収める
+                        Column(modifier = Modifier.weight(1f).fillMaxHeight().imePadding()) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Box(modifier = Modifier.weight(1f)) {
                                     PlayerSection(vm, top = true, alignStart = true) { editingName = it }
@@ -454,13 +469,24 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                                     }
                                 }
                             }
-                            Column(
+                            // 正方形に近い画面では、OGS の対局中は両対局者の間 (読み筋カードの所) にチャット欄を置く
+                            if (!sidePanel && vm.ogsGame != null) {
+                                OgsChat(vm, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
+                            } else Column(
                                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                             ) {
                                 PvCards(vm, compact = true)
                                 PvReplayNote(vm)
                             }
-                            PlayerSection(vm, top = false, alignStart = true) { editingName = it }
+                            // 横長の画面では、OGS の対局中は形勢グラフの上、下側の対局者の名前の右にチャット欄を置く
+                            if (sidePanel && vm.ogsGame != null) {
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(modifier = Modifier.weight(0.42f)) {
+                                        PlayerSection(vm, top = false, alignStart = true) { editingName = it }
+                                    }
+                                    OgsChat(vm, Modifier.weight(0.58f).height(OGS_CHAT_HEIGHT_SIDE))
+                                }
+                            } else PlayerSection(vm, top = false, alignStart = true) { editingName = it }
                             if (sidePanel) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Surface(
@@ -1234,6 +1260,22 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
         thinkingTimeMs = vm.thinkingExpectedMs,
     )
 }
+
+/** OGS の対局中のチャット欄。対局していなければ何も出さない */
+@Composable
+private fun OgsChat(vm: GameViewModel, modifier: Modifier) {
+    val g = vm.ogsGame ?: return
+    OgsChatPanel(
+        lines = g.chat,
+        myId = vm.ogsUser?.id,
+        canSend = g.myColor != null && g.phase != OgsPhase.FINISHED && vm.ogsConnected,
+        onSend = vm::sendOgsChat,
+        modifier = modifier,
+    )
+}
+
+private val OGS_CHAT_HEIGHT_PORTRAIT = 184.dp
+private val OGS_CHAT_HEIGHT_SIDE = 200.dp
 
 /**
  * AI が考えている・地を数えているあいだ、画面の上に重ねるポップアップ (キャンセルできる)。

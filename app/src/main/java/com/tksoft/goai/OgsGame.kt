@@ -2,6 +2,7 @@ package com.tksoft.goai
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
@@ -14,6 +15,28 @@ enum class OgsPhase { PLAY, STONE_REMOVAL, FINISHED;
             "stone removal" -> STONE_REMOVAL
             "finished" -> FINISHED
             else -> PLAY
+        }
+    }
+}
+
+/** OGS の対局のチャットの1行 (対局者どうしの main チャンネル) */
+data class OgsChatLine(
+    val id: String,
+    val playerId: Long,
+    val username: String,
+    val body: String,
+    /** 書いたときの手数 (分からなければ null) */
+    val moveNumber: Int?,
+) {
+    companion object {
+        /** game/<id>/chat の line を読む。文字でない本文 (解析の図など) は出さないので null */
+        fun parse(line: JSONObject): OgsChatLine? {
+            val body = line.opt("body") as? String ?: return null
+            if (body.isBlank()) return null
+            val playerId = line.optLong("player_id", 0L)
+            val moveNumber = line.optInt("move_number", -1).takeIf { it >= 0 }
+            val id = line.optString("chat_id", "").ifEmpty { "$playerId:${line.optLong("date", 0L)}:$body" }
+            return OgsChatLine(id, playerId, line.optString("username", ""), body, moveNumber)
         }
     }
 }
@@ -48,6 +71,8 @@ class OgsGame(val id: Long) {
     /** 整地で死に石とした石 */
     var removed by mutableStateOf<Set<Pair<Int, Int>>>(emptySet())
     var clock by mutableStateOf<JSONObject?>(null)
+    /** 対局者どうしのチャット (古い順) */
+    val chat = mutableStateListOf<OgsChatLine>()
     /** この対局の棋譜の根 (ほかの棋譜の木を使い回さないよう、この対局で作ったものだけを続ける) */
     var root: GoNode? = null
 
