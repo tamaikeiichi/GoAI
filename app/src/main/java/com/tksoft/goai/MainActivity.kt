@@ -69,6 +69,8 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -1382,49 +1384,27 @@ private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
         ) {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                    // 並べ替えのボタン。盤の大きさのボタンと同じ、つながったボタン (選んでいるほうが丸くなる)
-                    val sortButtons: @Composable () -> Unit = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                            OgsSortButton(
-                                sort, OgsWatchSort.MOVES, onClick = { sortName = sort.next(OgsWatchSort.MOVES).name },
-                                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                            )
-                            OgsSortButton(
-                                sort, OgsWatchSort.RATING, onClick = { sortName = sort.next(OgsWatchSort.RATING).name },
-                                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                            )
-                        }
-                    }
-                    val closeButton: @Composable () -> Unit = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
-                    }
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        if (maxWidth >= OGS_WATCH_ONE_ROW_WIDTH) {
-                            // 横に広ければ、盤の大きさと並べ替えを1行に並べる (盤の大きさのボタンを横に伸ばさない)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                OgsSizeFilter(sizeFilter, counts, ::selectSizes, fill = false)
-                                sortButtons()
-                                Spacer(Modifier.weight(1f))
-                                closeButton()
+                    OgsWatchHeader(
+                        sizeFilter = { fill, modifier -> OgsSizeFilter(sizeFilter, counts, ::selectSizes, modifier, fill) },
+                        sortButtons = { fill, modifier ->
+                            // 並べ替えのボタン。盤の大きさのボタンと同じ、つながったボタン (選んでいるほうが丸くなる)
+                            Row(modifier, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                                OgsSortButton(
+                                    sort, OgsWatchSort.MOVES, onClick = { sortName = sort.next(OgsWatchSort.MOVES).name },
+                                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                                    fill = fill,
+                                    modifier = if (fill) Modifier.weight(1f) else Modifier,
+                                )
+                                OgsSortButton(
+                                    sort, OgsWatchSort.RATING, onClick = { sortName = sort.next(OgsWatchSort.RATING).name },
+                                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                                    fill = fill,
+                                    modifier = if (fill) Modifier.weight(1f) else Modifier,
+                                )
                             }
-                        } else {
-                            // 狭ければ、1行目に盤の大きさ (幅いっぱい)、2行目に並べ替え
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    OgsSizeFilter(sizeFilter, counts, ::selectSizes, Modifier.weight(1f))
-                                    closeButton()
-                                }
-                                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { sortButtons() }
-                            }
-                        }
-                    }
+                        },
+                        closeButton = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(R.string.close)) } },
+                    )
                     if (games.isEmpty() && !loading) {
                         Text(
                             error?.let { stringResource(R.string.ogs_network_error, it) } ?: stringResource(R.string.ogs_watch_empty),
@@ -1517,6 +1497,8 @@ private fun OgsSortButton(
     onClick: () -> Unit,
     shapes: ToggleButtonShapes,
     modifier: Modifier = Modifier,
+    /** 幅を決められているか (文字が入りきらなければ流す) */
+    fill: Boolean = false,
 ) {
     val active = sort.key == key
     val state = stringResource(
@@ -1547,6 +1529,7 @@ private fun OgsSortButton(
         Text(
             stringResource(if (key == OgsWatchSort.MOVES) R.string.ogs_watch_sort_moves else R.string.ogs_watch_sort_rating),
             maxLines = 1,
+            modifier = if (fill) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier,
         )
     }
 }
@@ -1561,7 +1544,7 @@ private fun OgsSizeFilter(
     counts: Map<Int, Int>,
     onSelect: (Set<Int>) -> Unit,
     modifier: Modifier = Modifier,
-    /** 幅いっぱいに広げるか (広げなければ、ボタンは文字に合わせた幅) */
+    /** 幅いっぱいに広げるか (広げなければ、ボタンは文字に合わせた幅。広げて文字が入りきらなければ流す) */
     fill: Boolean = true,
 ) {
     val options = OgsMatchPrefs.SIZES
@@ -1573,15 +1556,18 @@ private fun OgsSizeFilter(
                 checked = size in selected && available,
                 onCheckedChange = { on -> onSelect(if (on) selected + size else selected - size) },
                 enabled = available,
-                modifier = (if (fill) Modifier.weight(1f) else Modifier.widthIn(min = OGS_SIZE_BUTTON_MIN_WIDTH))
-                    .semantics { role = Role.Checkbox },
+                modifier = (if (fill) Modifier.weight(1f) else Modifier).semantics { role = Role.Checkbox },
                 shapes = when (i) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
             ) {
-                Text(stringResource(R.string.board_size_format, size), maxLines = 1)
+                Text(
+                    stringResource(R.string.board_size_format, size),
+                    maxLines = 1,
+                    modifier = if (fill) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier,
+                )
             }
         }
     }
@@ -1639,10 +1625,64 @@ private const val OGS_LIVE_COUNT_INTERVAL_MS = 30_000L
 
 /** OgsClient.fetchLiveGames の1回に読む件数 */
 private const val OGS_LIVE_PAGE = 30
-/** 観戦の一覧の上のボタンを1行に並べる幅 (これより狭ければ盤の大きさと並べ替えを2行にする) */
-private val OGS_WATCH_ONE_ROW_WIDTH = 600.dp
-/** 1行に並べるときの盤の大きさのボタンの幅 */
-private val OGS_SIZE_BUTTON_MIN_WIDTH = 88.dp
+
+/**
+ * 観戦の一覧の上の、盤の大きさ・並べ替え・閉じるのボタン。ボタンの文字が入る幅を測り、
+ * 1行に入れば1行に並べ、入らなければ 1行目に盤の大きさ (幅いっぱい) と閉じる、2行目に並べ替えにする。
+ * 2行にしても入らなければ、ボタンを幅に合わせて縮め、入りきらない文字を流す。
+ * sizeFilter・sortButtons の fill は、幅を決められて (幅いっぱいに広げて) 出すか
+ */
+@Composable
+private fun OgsWatchHeader(
+    sizeFilter: @Composable (fill: Boolean, modifier: Modifier) -> Unit,
+    sortButtons: @Composable (fill: Boolean, modifier: Modifier) -> Unit,
+    closeButton: @Composable () -> Unit,
+) {
+    SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
+        // 文字に合わせた幅 (ボタンの余白も含む) を測る
+        fun natural(slot: String, content: @Composable () -> Unit) =
+            subcompose(slot, content).maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val sizeWidth = natural("sizeWidth") { sizeFilter(false, Modifier) }
+        val sortWidth = natural("sortWidth") { sortButtons(false, Modifier) }
+        val closeWidth = natural("closeWidth") { closeButton() }
+        val start = 12.dp.roundToPx()
+        val end = 4.dp.roundToPx()
+        val gap = 16.dp.roundToPx()
+        val oneRow = start + sizeWidth + gap + sortWidth + gap + closeWidth + end <= constraints.maxWidth
+        // 2行のとき、並べ替えのボタンが文字に合わせた幅で入るか
+        val sortFits = start + sortWidth + start <= constraints.maxWidth
+        val placeables = subcompose(if (oneRow) "oneRow" else "twoRows") {
+            if (oneRow) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    sizeFilter(false, Modifier)
+                    sortButtons(false, Modifier)
+                    Spacer(Modifier.weight(1f))
+                    closeButton()
+                }
+            } else {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        sizeFilter(true, Modifier.weight(1f))
+                        closeButton()
+                    }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        if (sortFits) sortButtons(false, Modifier) else sortButtons(true, Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }.map { it.measure(constraints.copy(minHeight = 0)) }
+        val width = placeables.maxOfOrNull { it.width } ?: 0
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) { placeables.forEach { it.place(0, 0) } }
+    }
+}
 
 /** 上の対局者 (AI)・盤・下の対局者 (あなた) */
 @Composable
