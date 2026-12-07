@@ -78,6 +78,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -122,10 +125,12 @@ import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.alpha
@@ -159,10 +164,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -177,6 +180,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -294,6 +298,13 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     var confirmOgsResign by rememberSaveable { mutableStateOf(false) }
     // 横長レイアウトで盤を最大化しているか (bottomBar と読み筋カードを隠し、盤の上に1行だけ置く)
     var maximized by rememberSaveable { mutableStateOf(false) }
+    // OGS の対局中にチャット欄をタップすると、下部バーを隠してチャット欄を大きくする (もう一度タップで戻す)
+    var chatExpanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(vm.ogsGame == null) { if (vm.ogsGame == null) chatExpanded = false }
+    // 下部バーの高さ (隠しても盤の大きさを変えないため、出ていたときの高さを覚えておく)
+    var bottomBarHeight by remember { mutableStateOf(0.dp) }
+    val barDensity = LocalDensity.current
+    val toggleChat = { chatExpanded = !chatExpanded }
     // レイアウトは3種類 (ShogiGUI と同じ):
     //  portrait  … 縦長。上から盤・対局者・読み筋カード、形勢グラフとボタンは下部バー (スマホ、タブレットの縦向き)
     //  square    … ほぼ正方形。盤の右の列に対局者と読み筋カード、形勢グラフとボタンは下部バー (Fold を開いたとき)
@@ -313,6 +324,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     val showMaximized = maximized && canMaximize
     // landscape では形勢グラフとボタンを下部バーではなく右の列の下に置き、盤を画面の高さいっぱいに大きくする
     val sidePanel = layout == ScreenLayout.LANDSCAPE && !showMaximized
+    // 下部バーを使うレイアウトで、チャット欄を大きくしているあいだは下部バーを隠す
+    val hideBottomBar = chatExpanded && vm.ogsGame != null && !sidePanel && !showMaximized
     // 観戦中に左端からスワイプ (戻る) したら、観戦をやめて観戦の一覧に戻る。
     // 最大化やメニューの戻るは後に置いてあるので、そちらが先に効く
     BackHandler(enabled = vm.ogsWatching) {
@@ -376,13 +389,15 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
-            KifuTreeSection(
+            // OGS の対局中は、どのレイアウトでも形勢グラフと矢印を出さない (手順を動かせず、AI の形勢も出さないので)。
+            // 縦長の画面では、空いた所にチャット欄を盤の下に広げる
+            if (vm.ogsGame == null) KifuTreeSection(
                 vm.currentNode, vm.currentPath,
                 moveTime = KifuTime.consumed(vm.currentNode, vm.timeSettings)?.let { KifuTime.format(it) },
                 // OGS の対局中は手順を動かさない (最新の局面でないと打てないので)
                 navEnabled = vm.ogsGame == null,
             ) { vm.goTo(it) }
-            Spacer(modifier = Modifier.height(8.dp))
+            if (vm.ogsGame == null) Spacer(modifier = Modifier.height(8.dp))
             BottomButtons(vm, onResign = { confirmOgsResign = true })
         }
     }
@@ -393,9 +408,10 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                if (!showMaximized && !sidePanel) Surface(
+                if (!showMaximized && !sidePanel && !hideBottomBar) Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
                     modifier = Modifier.fillMaxWidth()
+                        .onSizeChanged { bottomBarHeight = with(barDensity) { it.height.toDp() } }
                 ) {
                     Box(modifier = Modifier.navigationBarsPadding()) { controls() }
                 }
@@ -429,12 +445,14 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             // bottomBar の形勢グラフの左右にある矢印と同じ、前の手・次の手 (長押しで連続)
                             val path = vm.currentPath
                             val index = path.indexOf(vm.currentNode).coerceAtLeast(0)
-                            val navShown = vm.ogsGame == null
-                            NavArrow(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.nav_previous), 40.dp, navShown, index > 0) {
-                                vm.currentPath.let { p -> p.indexOf(vm.currentNode).takeIf { it > 0 }?.let { vm.goTo(p[it - 1]) } }
-                            }
-                            NavArrow(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.nav_next), 40.dp, navShown, index < path.size - 1) {
-                                vm.currentPath.let { p -> p.indexOf(vm.currentNode).takeIf { it in 0 until p.size - 1 }?.let { vm.goTo(p[it + 1]) } }
+                            // OGS の対局中は手順を動かせないので出さない
+                            if (vm.ogsGame == null) {
+                                NavArrow(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.nav_previous), 40.dp, true, index > 0) {
+                                    vm.currentPath.let { p -> p.indexOf(vm.currentNode).takeIf { it > 0 }?.let { vm.goTo(p[it - 1]) } }
+                                }
+                                NavArrow(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.nav_next), 40.dp, true, index < path.size - 1) {
+                                    vm.currentPath.let { p -> p.indexOf(vm.currentNode).takeIf { it in 0 until p.size - 1 }?.let { vm.goTo(p[it + 1]) } }
+                                }
                             }
                             IconButton(onClick = { maximized = false }) {
                                 Icon(Icons.Filled.FullscreenExit, stringResource(R.string.restore_board))
@@ -451,6 +469,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 // 盤をなるべく大きくするため、左からメニューボタン・盤・(対局者名・読み筋カード・対局者名) の3列にする
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize()
+                        // カードも盤も無い所をタップしたら、読み筋を見ていれば本譜に戻る
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.leavePv() }
                         .padding(innerPadding)
                         // 盤をなるべく大きくするが、bottomBar とは少し離す
                         .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
@@ -460,7 +480,9 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     // 右の列の幅は最低これだけ (形勢グラフとボタンも置くときはそれらが使える幅) 取り、残りを盤にする。
                     // 盤は縦長なので高さからも幅を決める
                     val minSideWidth = if (sidePanel) 400.dp else 180.dp
-                    val boardWidth = minOf(maxWidth - menuWidth - minSideWidth - gap * 2, maxHeight / BOARD_CELL_ASPECT)
+                    // 下部バーを隠しているあいだも、盤は出ていたときの大きさのままにする
+                    val hiddenBar = if (hideBottomBar) (bottomBarHeight - innerPadding.calculateBottomPadding()).coerceAtLeast(0.dp) else 0.dp
+                    val boardWidth = minOf(maxWidth - menuWidth - minSideWidth - gap * 2, (maxHeight - hiddenBar) / BOARD_CELL_ASPECT)
                         .coerceAtLeast(0.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         // メニューボタンの列の下 (盤の左下) に、使っているルールを小さく書く
@@ -470,7 +492,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             RulesLabel(vm, Modifier.fillMaxWidth(), narrow = true)
                         }
                         Board(vm, Modifier.width(boardWidth))
-                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        // チャット欄に書くとき、右の列をキーボードの上に収める
+                        Column(modifier = Modifier.weight(1f).fillMaxHeight().imePadding()) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Box(modifier = Modifier.weight(1f)) {
                                     PlayerSection(vm, top = true, alignStart = true) { editingName = it }
@@ -482,13 +505,31 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                                     }
                                 }
                             }
-                            Column(
+                            // 正方形に近い画面では、OGS の対局中は両対局者の間 (読み筋カードの所) にチャット欄を置く。
+                            // 横長の画面では、OGS の対局中は読み筋カードを出さないので、その高さを下のチャット欄に回す
+                            if (sidePanel && vm.ogsGame != null) Spacer(Modifier.height(8.dp))
+                            else if (!sidePanel && vm.ogsGame != null) {
+                                OgsChat(vm, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), chatExpanded, toggleChat)
+                            } else Column(
                                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                             ) {
                                 PvCards(vm, compact = true)
                                 PvReplayNote(vm)
                             }
-                            PlayerSection(vm, top = false, alignStart = true) { editingName = it }
+                            // 横長の画面では、OGS の対局中は形勢グラフの上、下側の対局者の名前の右にチャット欄を置く
+                            if (sidePanel && vm.ogsGame != null) {
+                                // 背の低い画面でも、残りの高さいっぱいに伸び縮みする (下のボタンを押し出さない)
+                                Row(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(modifier = Modifier.weight(0.42f)) {
+                                        PlayerSection(vm, top = false, alignStart = true) { editingName = it }
+                                    }
+                                    OgsChat(vm, Modifier.weight(0.58f).fillMaxHeight().heightIn(min = OGS_CHAT_MIN_HEIGHT_SIDE))
+                                }
+                            } else PlayerSection(vm, top = false, alignStart = true) { editingName = it }
                             if (sidePanel) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Surface(
@@ -503,22 +544,48 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 // 盤は幅いっぱいにするが、背の低い画面 (横にしたスマホ・分割画面など) では盤が見切れないよう、
                 // 上下の対局者表示と bottomBar を除いた高さに収まる大きさまでにする
                 val playersHeight = 150.dp
-                val boardMaxWidth = ((maxHeight - innerPadding.calculateBottomPadding() - playersHeight) / BOARD_CELL_ASPECT)
+                // 下部バーを隠しているあいだも、盤は出ていたときの大きさのままにする
+                val barPadding = if (hideBottomBar) maxOf(bottomBarHeight, innerPadding.calculateBottomPadding())
+                else innerPadding.calculateBottomPadding()
+                val boardMaxWidth = ((maxHeight - barPadding - playersHeight) / BOARD_CELL_ASPECT)
                     .coerceAtLeast(200.dp)
                 var boardBounds by remember { mutableStateOf(Rect.Zero) }
                 var menuBounds by remember { mutableStateOf(Rect.Zero) }
+                val density = LocalDensity.current
+                var boardAreaHeight by remember { mutableStateOf(0.dp) }
+                val screenHeight = maxHeight
+                // キーボードが出ても盤の大きさは変えず、下に足した余白の分だけスクロールしてチャットの入力欄を見せる
+                val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        // カードも盤も無い所をタップしたら、読み筋を見ていれば本譜に戻る
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.leavePv() },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // 盤を少しでも大きくするため、画面の端との余白は狭くする
-                    BoardArea(
-                        vm, Modifier.widthIn(max = boardMaxWidth).padding(horizontal = 6.dp, vertical = 8.dp),
-                        onBoardBounds = { boardBounds = it }, onEditName = { editingName = it },
-                    )
-                    Column(modifier = Modifier.padding(8.dp)) { PvCards(vm) }
-                    // bottomBar に隠れる分をスクロールで見られるようにする
-                    Spacer(modifier = Modifier.height(innerPadding.calculateBottomPadding()))
+                    // 盤と対局者の高さを測って、OGS の対局中はその下の残りをチャット欄にする
+                    Column(
+                        modifier = Modifier.onSizeChanged { boardAreaHeight = with(density) { it.height.toDp() } },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        BoardArea(
+                            vm, Modifier.widthIn(max = boardMaxWidth).padding(horizontal = 6.dp, vertical = 8.dp),
+                            onBoardBounds = { boardBounds = it }, onEditName = { editingName = it },
+                        )
+                    }
+                    if (vm.ogsGame != null) {
+                        // OGS の対局中は、読み筋カードの代わりに盤の下の残りの高さいっぱいにチャット欄を置く
+                        // 大きくしたときは、隠した下部バーの所まで伸ばす
+                        val target = (screenHeight - innerPadding.calculateBottomPadding() - boardAreaHeight - 16.dp)
+                            .coerceAtLeast(OGS_CHAT_MIN_HEIGHT_PORTRAIT)
+                        val chatHeight by animateDpAsState(target, MotionScheme.expressive().defaultSpatialSpec(), label = "chatHeight")
+                        OgsChat(
+                            vm, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).height(chatHeight),
+                            chatExpanded, toggleChat,
+                        )
+                    } else Column(modifier = Modifier.padding(8.dp)) { PvCards(vm) }
+                    // bottomBar (とキーボード) に隠れる分をスクロールで見られるようにする
+                    Spacer(modifier = Modifier.height(maxOf(innerPadding.calculateBottomPadding(), imeBottom)))
                 }
                 // スクロールしても動かないよう、スクロールする列の外に重ねる。盤より上に描くので、重なった所のタップはこちらが受ける
                 FloatingMenuButton(
@@ -558,6 +625,11 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(Icons.Outlined.Public, text = { Text(stringResource(R.string.ogs_play)) }, enabled = free) {
                     showMenu = false
                     vm.onOgsPlay()
+                }
+                // OGS のボットと対局する (レーティングなし。すぐ始められるので練習や動作の確認に)
+                MenuItem(Icons.Outlined.SmartToy, text = { Text(stringResource(R.string.ogs_bots)) }, enabled = free) {
+                    showMenu = false
+                    vm.onOgsBots()
                 }
                 MenuItem(Icons.Outlined.Tune, text = { Text(stringResource(R.string.ogs_match_settings)) }, enabled = free) {
                     showMenu = false
@@ -722,19 +794,56 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     }
 
     if (vm.ogsSearching) {
+        // 開いているあいだ、棋力の幅で待っている人の条件を出すため一覧を受け取る
+        DisposableEffect(Unit) {
+            vm.watchOgsAvailable()
+            onDispose { vm.unwatchOgsAvailable() }
+        }
+        val waiting = OgsActivityModel(
+            vm.ogsAvailable.values, null, vm.ogsUser?.id, vm.ogsUser?.ranking?.takeIf { !it.isNaN() },
+            vm.ogsMatchPrefs.lowerRankDiff, vm.ogsMatchPrefs.upperRankDiff,
+        ).waitingByCondition()
         OgsSearchDialog(
             prefs = vm.ogsMatchPrefs,
+            connected = vm.ogsConnected,
+            confirmed = vm.ogsSearchConfirmed,
+            sentAt = vm.ogsSearchSentAt,
+            startedAt = vm.ogsSearchStartedAt,
+            waiting = waiting,
             onChangeSettings = { showOgsSettings = true },
             onCancel = vm::cancelOgsSearch,
         )
     }
 
+    if (vm.ogsShowBots) {
+        // 開いているあいだ WebSocket につないでおく (ボットの一覧はつないだときに来る)
+        DisposableEffect(Unit) {
+            vm.watchOgsAvailable()
+            onDispose { vm.unwatchOgsAvailable() }
+        }
+        OgsBotsDialog(
+            bots = vm.ogsBots,
+            prefs = vm.ogsMatchPrefs,
+            onChallenge = vm::challengeOgsBot,
+            onDismiss = vm::dismissOgsBots,
+        )
+    }
+    vm.ogsBotWaiting?.let { OgsBotWaitingDialog(it, onCancel = vm::cancelOgsBotChallenge) }
+
     // マッチング待ちのポップアップの上にも出せるよう、その後に置く
     if (showOgsSettings) {
         LaunchedEffect(Unit) { vm.refreshOgsUser() }
+        // 開いているあいだ、条件のボタンの枠 (待っている人がいれば緑) のため待っている人の一覧を受け取る
+        DisposableEffect(Unit) {
+            vm.watchOgsAvailable()
+            onDispose { vm.unwatchOgsAvailable() }
+        }
         OgsMatchSettingsDialog(
             initial = vm.ogsMatchPrefs,
             user = vm.ogsUser,
+            available = vm.ogsAvailable.values,
+            recent = vm.ogsRecentStats,
+            onRankRangeChange = vm::refreshOgsRecentStats,
             onDismiss = { showOgsSettings = false },
             onSave = {
                 showOgsSettings = false
@@ -944,7 +1053,8 @@ private fun HistoryDialog(onDismiss: () -> Unit, onOpen: (String, KifuRecord) ->
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        // 背の低い画面 (横にしたスマホなど) では、検索欄などを残して残りの高さに収める
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(filteredEntries, key = { it.id }) { entry ->
@@ -1097,7 +1207,8 @@ private fun OgsGamesDialog(vm: GameViewModel, onDismiss: () -> Unit) {
                     )
                 }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                    // 背の低い画面 (横にしたスマホなど) では、題名を残して残りの高さに収める
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(games, key = { it.id }) { g ->
@@ -1483,6 +1594,24 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
     )
 }
 
+/** OGS の対局中のチャット欄。対局していなければ何も出さない */
+@Composable
+private fun OgsChat(vm: GameViewModel, modifier: Modifier, expanded: Boolean = false, onToggleExpand: (() -> Unit)? = null) {
+    val g = vm.ogsGame ?: return
+    OgsChatPanel(
+        lines = g.chat,
+        myId = vm.ogsUser?.id,
+        canSend = g.myColor != null && g.phase != OgsPhase.FINISHED && vm.ogsConnected,
+        onSend = vm::sendOgsChat,
+        modifier = modifier,
+        expanded = expanded,
+        onToggleExpand = onToggleExpand,
+    )
+}
+
+private val OGS_CHAT_MIN_HEIGHT_PORTRAIT = 140.dp
+private val OGS_CHAT_MIN_HEIGHT_SIDE = 120.dp
+
 /**
  * AI が考えている・地を数えているあいだ、画面の上に重ねるポップアップ (キャンセルできる)。
  * 別のウィンドウ (Dialog) にすると、KataGo が CPU を使い切っている間にウィンドウの切り替えが遅れて
@@ -1644,7 +1773,9 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
             }
         }
         // OGS の整地: 死に石をタップで選び、同意する。盤に重ならないよう盤のすぐ下に出す
-        if (vm.ogsGame?.phase == OgsPhase.STONE_REMOVAL && vm.ogsGame?.myColor != null) {
+        // 同意した後は、死に石が変わるまで出さない
+        val og = vm.ogsGame
+        if (og?.phase == OgsPhase.STONE_REMOVAL && og.myColor != null && og.acceptedRemoved != og.removed) {
             BelowBoardPopup {
                 OgsStoneRemovalCard(
                     secondsLeft = vm.ogsStoneRemovalLeft(),
@@ -1802,9 +1933,9 @@ private fun PvCards(vm: GameViewModel, compact: Boolean = false) {
                 String.format(Locale.US, "%.0f", winrate * 100),
                 String.format(Locale.US, "%+.1f", lead),
             ),
-            selected = vm.selectedPvRank == rank,
+            dimmed = vm.selectedPvRank != null && vm.selectedPvRank != rank,
             compact = compact,
-        ) { vm.playPv(rank) }
+        ) { vm.onPvCardTap(rank) }
     }
 }
 

@@ -2,6 +2,7 @@ package com.tksoft.goai
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
@@ -14,6 +15,28 @@ enum class OgsPhase { PLAY, STONE_REMOVAL, FINISHED;
             "stone removal" -> STONE_REMOVAL
             "finished" -> FINISHED
             else -> PLAY
+        }
+    }
+}
+
+/** OGS の対局のチャットの1行 (対局者どうしの main チャンネル) */
+data class OgsChatLine(
+    val id: String,
+    val playerId: Long,
+    val username: String,
+    val body: String,
+    /** 書いたときの手数 (分からなければ null) */
+    val moveNumber: Int?,
+) {
+    companion object {
+        /** game/<id>/chat の line を読む。文字でない本文 (解析の図など) は出さないので null */
+        fun parse(line: JSONObject): OgsChatLine? {
+            val body = line.opt("body") as? String ?: return null
+            if (body.isBlank()) return null
+            val playerId = line.optLong("player_id", 0L)
+            val moveNumber = line.optInt("move_number", -1).takeIf { it >= 0 }
+            val id = line.optString("chat_id", "").ifEmpty { "$playerId:${line.optLong("date", 0L)}:$body" }
+            return OgsChatLine(id, playerId, line.optString("username", ""), body, moveNumber)
         }
     }
 }
@@ -50,7 +73,18 @@ class OgsGame(val id: Long, val watching: Boolean = false) {
     var currentPlayerId by mutableLongStateOf(0L)
     /** 整地で死に石とした石 */
     var removed by mutableStateOf<Set<Pair<Int, Int>>>(emptySet())
+    /** 整地で自分が「同意」した死に石。死に石が変わらないあいだは整地のカードを隠す (変われば同意し直す) */
+    var acceptedRemoved by mutableStateOf<Set<Pair<Int, Int>>?>(null)
+    /**
+     * 整地に入ってから頼み直した gamedata が来たか。その後に来た時計の整地の期限だけを使う
+     * (整地に入る前後に来た時計の期限は、すぐ後に5分に戻ることがあるため)
+     */
+    var removalDataReceived = false
+    /** 整地の残り時間に使える時計が来たか。来るまでは残り時間を出さない */
+    var removalClockReady by mutableStateOf(false)
     var clock by mutableStateOf<JSONObject?>(null)
+    /** 対局者どうしのチャット (古い順) */
+    val chat = mutableStateListOf<OgsChatLine>()
     /** この対局の棋譜の根 (ほかの棋譜の木を使い回さないよう、この対局で作ったものだけを続ける) */
     var root: GoNode? = null
 
@@ -100,7 +134,7 @@ class OgsGame(val id: Long, val watching: Boolean = false) {
      * (持ち時間の残りが出てしまう) ので使わない。整地中でないか、期限が来ていなければ null
      */
     fun stoneRemovalLeft(now: Long): Double? {
-        if (phase != OgsPhase.STONE_REMOVAL) return null
+        if (phase != OgsPhase.STONE_REMOVAL || !removalClockReady) return null
         val exp = clock?.optLong("stone_removal_expiration", 0L)?.takeIf { it > 0 } ?: return null
         return ((exp - now).coerceAtLeast(0L)) / 1000.0
     }

@@ -162,4 +162,24 @@
     <string name="menu_undo_delete">元に戻す</string>
     <string name="ogs_reconnecting">OGS に再接続中…</string>
     <string name="ogs_move_not_delivered">手が OGS に届かなかったので、もう一度打ってください</string>
+    <string name="ogs_chat_hint">相手にメッセージ</string>
+    <string name="ogs_chat_send">送信</string>
+    <string name="ogs_chat_empty">まだメッセージはありません</string>
+    <string name="ogs_chat_move">%1$d手目</string>
+    <string name="ogs_activity_waiting">今待っている人がいる</string>
+    <string name="ogs_activity_popular">最近30分によく選ばれている</string>
+    <string name="ogs_search_disconnected">OGS につながっていません。つなぎ直しています…</string>
+    <string name="ogs_search_no_reply">OGS から返事がありません。通信が不安定かもしれません</string>
+    <string name="ogs_search_sending">OGS に送っています…</string>
+    <string name="ogs_search_elapsed">探し始めてから %1$s</string>
+    <string name="ogs_search_waiting_title">棋力の幅で、ほかの条件で待っている人:</string>
+    <string name="ogs_search_waiting_entry">%1$s: %2$d人</string>
+    <string name="ogs_search_waiting_none">棋力の幅で待っている人は今いません</string>
+    <string name="ogs_resume_check_failed">前の対局が続いているかを OGS に確かめられませんでした。もう一度お試しください</string>
+    <string name="ogs_bots">OGS のボットと対局</string>
+    <string name="ogs_bots_note">レーティングなし・互先。この条件を受けないボットは薄く表示します</string>
+    <string name="ogs_bots_loading">ボットの一覧を受け取っています…</string>
+    <string name="ogs_bot_waiting">%1$s が受けるのを待っています…</string>
+    <string name="ogs_bot_no_reply">%1$s が対局を受けませんでした</string>
+    <string name="ogs_bot_challenge_failed">挑戦状を送れませんでした: %1$s</string>
 </resources>

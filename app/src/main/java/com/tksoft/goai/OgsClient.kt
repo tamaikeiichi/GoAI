@@ -14,8 +14,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -291,6 +293,15 @@ class OgsClient(
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 
+    /**
+     * REST の呼び出し (ログインの確認・プロフィールなど) 用。WebSocket 用の http は読み取りのタイムアウトが無いので、
+     * 回線が切り替わったときなどに返事が来ないまま止まってしまう (「OGSで対局」が確認中のまま反応しなくなる)
+     */
+    private val restHttp = http.newBuilder()
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build()
+
     @Volatile private var jwt: String = ""
 
     /** WebSocket の認証に使う JWT を持っているか (ログインしていなければ匿名のもの) */
@@ -325,7 +336,7 @@ class OgsClient(
         val request = Request.Builder().url("$OGS_HOST/api/v1/ui/config")
             .apply { if (!cookies.isNullOrEmpty()) header("Cookie", cookies) }
             .build()
-        http.newCall(request).execute().use { response ->
+        restHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val config = JSONObject(response.body?.string() ?: throw IOException("empty response"))
             val user = config.optJSONObject("user")
@@ -373,7 +384,7 @@ class OgsClient(
         val request = Request.Builder().url("$OGS_HOST/api/v1/games/$gameId/sgf")
             .apply { if (!cookies.isNullOrEmpty()) header("Cookie", cookies) }
             .build()
-        http.newCall(request).execute().use { r ->
+        restHttp.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             SgfParser.decode(r.body?.bytes() ?: throw IOException("empty response"))
         }
@@ -386,10 +397,55 @@ class OgsClient(
         val request = Request.Builder().url(url)
             .apply { if (!cookies.isNullOrEmpty()) header("Cookie", cookies) }
             .build()
-        return http.newCall(request).execute().use { r ->
+        return restHttp.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             JSONObject(r.body?.string() ?: throw IOException("empty response"))
         }
+    }
+
+    /** 対局の情報 (black・white は対局者の id、ended は終わった時刻で、続いていれば null) */
+    suspend fun fetchGame(id: Long): JSONObject = withContext(Dispatchers.IO) {
+        val cookies = runCatching { CookieManager.getInstance().getCookie(OGS_HOST) }.getOrNull()
+        fetchJson("$OGS_HOST/api/v1/games/$id", cookies)
+    }
+
+    /**
+     * ログイン中のセッションで、REST に書き込む (POST・DELETE) リクエストを作る。
+     * OGS (Django) は書き込みに CSRF トークン (クッキーの csrftoken と同じ値のヘッダー) と Referer を求める
+     */
+    private fun writeRequest(url: String): Request.Builder {
+        val cookies = runCatching { CookieManager.getInstance().getCookie(OGS_HOST) }.getOrNull()
+        val csrf = cookies?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("csrftoken=") }?.substringAfter("=")
+        return Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("Referer", "$OGS_HOST/")
+            .apply { if (!cookies.isNullOrEmpty()) header("Cookie", cookies) }
+            .apply { if (csrf != null) header("X-CSRFToken", csrf) }
+    }
+
+    /** player に対局を申し込む (ボットへの挑戦状)。返事は challenge (挑戦状の id) と game (対局の id) */
+    suspend fun challengePlayer(playerId: Long, challenge: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        val request = writeRequest("$OGS_HOST/api/v1/players/$playerId/challenge")
+            .post(challenge.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        restHttp.newCall(request).execute().use { r ->
+            val body = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code} ${body.take(200)}")
+            JSONObject(body)
+        }
+    }
+
+    /** 送った挑戦状を取り消す */
+    suspend fun deleteChallenge(challengeId: Long) = withContext(Dispatchers.IO) {
+        val request = writeRequest("$OGS_HOST/api/v1/me/challenges/$challengeId").delete().build()
+        restHttp.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+        }
+    }
+
+    /** 自分の棋力の幅 (ranks) の人が、過去30分に自動マッチングで打った対局数 (盤の大きさ → 速さ → 方式) */
+    suspend fun fetchAutomatchStats(ranks: List<Int>): JSONObject = withContext(Dispatchers.IO) {
+        fetchJson("$OGS_HOST/termination-api/automatch-stats?ranks=${ranks.joinToString(",")}", null)
     }
 
     /**
