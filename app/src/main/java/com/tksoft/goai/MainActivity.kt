@@ -334,7 +334,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     val hideBottomBar = chatExpanded && vm.ogsGame != null && !sidePanel && !showMaximized
     // 観戦中に左端からスワイプ (戻る) したら、観戦をやめて観戦の一覧に戻る。
     // 最大化やメニューの戻るは後に置いてあるので、そちらが先に効く
-    BackHandler(enabled = vm.ogsWatching) {
+    // 観戦していた対局が終わったり観戦をやめたりした後も、その棋譜を出しているあいだは一覧に戻れる
+    BackHandler(enabled = vm.canReturnToWatchList) {
         vm.stopWatchingOgs()
         showOgsWatch = true
     }

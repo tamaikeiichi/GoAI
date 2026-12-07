@@ -1676,6 +1676,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     /** 観戦中か (OGS の対局を見ているだけで、打たない) */
     val ogsWatching: Boolean get() = ogsGame?.watching == true
 
+    /** 最後に観戦した対局の棋譜の根 (観戦が終わった後も、戻るで観戦の一覧に戻れるようにするため) */
+    private var watchedRoot by mutableStateOf<GoNode?>(null)
+
+    /**
+     * 戻る (左端からのスワイプ) で観戦の一覧に戻れるか。観戦中か、観戦していた対局の棋譜を盤に出しているあいだ
+     * (対局が終わったり観戦をやめたりした後も)。ほかの棋譜に替えたら戻らない
+     */
+    val canReturnToWatchList: Boolean
+        get() = ogsWatching || watchedRoot?.let { it === currentNode.root } == true
+
     /**
      * 観戦の一覧は WebSocket で問い合わせるので、一覧を出しているあいだはつないでおく。
      * つなぐ前に JWT をもらう (ログインしていなければ匿名のもの。認証しないと観戦する対局の内容が来ない)
@@ -1766,6 +1776,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     fun stopWatchingOgs() {
         val g = ogsGame?.takeIf { it.watching } ?: return
         ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
+        watchedRoot = currentNode.root
         ogsGame = null
         ogsTickJob?.cancel()
         saveKifu()
@@ -2042,6 +2053,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             if (g.ranked && g.myColor != null) showOgsRatingChange()
         } else message = str(R.string.ogs_game_canceled)
         ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
+        if (g.watching) watchedRoot = currentNode.root
         ogsGame = null
         prefs.edit().remove(PREF_OGS_ACTIVE_GAME).apply()
         ogsTickJob?.cancel()
