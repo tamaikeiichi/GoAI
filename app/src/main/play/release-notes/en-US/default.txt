@@ -3,4 +3,5 @@
 • OGS game settings now show which options have players waiting.
 • New "Play an OGS bot" in the menu.
 • Reopening the app reconnects to your OGS game.
-• The board corners are slightly rounded.
+• Slightly rounded board corners.
+• Watch filters are remembered; swiping back returns to the watch list even after the game ends.
