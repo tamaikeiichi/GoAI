@@ -1,4 +1,6 @@
-• New "Maximize the board" in the menu (above "Info") to show the board larger.
-• When a player passes, "Black passes" / "White passes" briefly appears above the board.
-• The past games list now shows the board size (19x19, etc.).
-• Clearer rule names (e.g. "Japanese rules") and better layout in landscape.
+• New "Watch on OGS" in the menu: browse live games as small boards, filter by board size, sort by moves or rating, and follow the chat while watching.
+• Chat with your opponent during OGS games.
+• OGS game settings now show which options have players waiting.
+• New "Play an OGS bot" in the menu.
+• Reopening the app reconnects to your OGS game.
+• The board corners are slightly rounded.
