@@ -41,8 +41,11 @@ data class OgsChatLine(
     }
 }
 
-/** OGS で対局中の1局。サーバーから来た内容 (gamedata・move・clock など) を持つ */
-class OgsGame(val id: Long) {
+/**
+ * OGS で対局中 (watching なら観戦中) の1局。サーバーから来た内容 (gamedata・move・clock など) を持つ。
+ * 観戦中は、自分の対局でも石を打たない (myColor は null のまま)
+ */
+class OgsGame(val id: Long, val watching: Boolean = false) {
     /** gamedata を一度でも受け取ったか (受け取るまでは盤を作らない) */
     var loaded by mutableStateOf(false)
     var size = 19
@@ -136,3 +139,58 @@ class OgsGame(val id: Long) {
         return ((exp - now).coerceAtLeast(0L)) / 1000.0
     }
 }
+
+/**
+ * 観戦の一覧に出す、対局中の碁の今の局面。game/connect で受け取った gamedata と、その後の手から作る
+ */
+data class OgsPreview(
+    val board: Board,
+    /** 次に打つ側 */
+    val toPlay: Stone,
+    /** 受け取った手の数 (自由置石の置石も含む) */
+    val moveCount: Int,
+    /** 自由置石で、黒が続けて置く手の数 */
+    private val freeHandicap: Int,
+    val last: Pair<Int, Int>?,
+) {
+    /** 手を1つ足した局面 */
+    fun plus(move: Move): OgsPreview {
+        val color = if (moveCount < freeHandicap) Stone.BLACK else toPlay
+        val next = when {
+            moveCount + 1 < freeHandicap -> Stone.BLACK
+            else -> color.opponent
+        }
+        if (move !is Move.Play || !board.isOnBoard(move.x, move.y)) {
+            return copy(toPlay = next, moveCount = moveCount + 1)
+        }
+        val b = board.play(move.x, move.y, color)?.board ?: board.withStone(move.x, move.y, color)
+        return copy(board = b, toPlay = next, moveCount = moveCount + 1, last = move.x to move.y)
+    }
+
+    companion object {
+        /** gamedata から作る。このアプリで扱えない盤なら null */
+        fun from(obj: JSONObject): OgsPreview? {
+            val size = obj.optInt("width", 0)
+            if (size != obj.optInt("height", size) || size !in BOARD_SIZES) return null
+            val initial = obj.optJSONObject("initial_state")
+            val handicap = obj.optInt("handicap", 0)
+            val freePlacement = obj.optBoolean("free_handicap_placement", false)
+            val free = if (freePlacement && handicap > 1) handicap else 0
+            var board = Board(size)
+            for ((key, color) in listOf("black" to Stone.BLACK, "white" to Stone.WHITE)) {
+                OgsCoord.decodePoints(initial?.optString(key, "") ?: "", size).forEach { (x, y) -> board = board.withStone(x, y, color) }
+            }
+            // 決まった点の置石なら白から打つ (initial_player が無ければ置石の有無で決める)
+            val first = when (obj.optString("initial_player")) {
+                "white" -> Stone.WHITE
+                "black" -> Stone.BLACK
+                else -> if (handicap > 1 && free == 0) Stone.WHITE else Stone.BLACK
+            }
+            var p = OgsPreview(board, first, 0, free, null)
+            val moves = obj.optJSONArray("moves")
+            for (i in 0 until (moves?.length() ?: 0)) moves?.optJSONArray(i)?.let { p = p.plus(OgsCoord.decodeMove(it)) }
+            return p
+        }
+    }
+}
+

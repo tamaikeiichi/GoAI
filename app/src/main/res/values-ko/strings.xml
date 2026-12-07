@@ -22,6 +22,7 @@
     <string name="result_time">%1$s 시간승</string>
     <string name="result_forfeit">%1$s 반칙승</string>
     <string name="result_points">%1$s %2$s집 승</string>
+    <string name="result_win">%1$s 승</string>
     <string name="rules">규칙</string>
     <string name="rules_japanese">일본 규칙</string>
     <string name="rules_chinese">중국 규칙</string>
@@ -53,6 +54,12 @@
     <string name="menu_settings">설정</string>
     <string name="menu_history">지난 기보</string>
     <string name="menu_ogs_games">OGS 기보</string>
+    <string name="ogs_watch">OGS 관전</string>
+    <string name="ogs_stop_watching">관전 그만하기</string>
+    <string name="ogs_watch_empty">지금 관전할 수 있는 대국이 없습니다</string>
+    <string name="ogs_watch_moves">%1$d수째</string>
+    <string name="ogs_watch_handicap">%1$d점 접바둑</string>
+    <string name="ogs_watch_ranked">랭크 대국</string>
     <string name="ogs_games_empty">OGS에 끝난 대국이 없습니다</string>
     <string name="ogs_games_more">더 불러오기</string>
     <string name="ogs_games_size">%1$d줄</string>

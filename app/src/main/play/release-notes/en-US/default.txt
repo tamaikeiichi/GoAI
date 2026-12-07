@@ -1,5 +1,4 @@
-• Signed in to OGS? Open your own games from "OGS games" in the menu (added to past games).
-• Added AGA rules, selectable at the bottom left of the board, and a "Tap to confirm" stone placement option.
-• While KataGo thinks, a progress indicator shows next to its name instead of a popup. The player not to move is dimmed.
-• The score graph uses a log scale, so 9x9 differences are easier to see.
-• OGS games reconnect automatically and show the time left for stone removal.
+• New "Maximize the board" in the menu (above "Info") to show the board larger.
+• When a player passes, "Black passes" / "White passes" briefly appears above the board.
+• The past games list now shows the board size (19x19, etc.).
+• Clearer rule names (e.g. "Japanese rules") and better layout in landscape.
