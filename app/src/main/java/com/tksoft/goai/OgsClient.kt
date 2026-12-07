@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
 import android.webkit.CookieManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -73,11 +75,12 @@ data class OgsGameSummary(
             val outcome = o.optString("outcome")
             val detail = when {
                 outcome.equals("Resignation", true) -> "R"
-                outcome.equals("Timeout", true) -> "T"
-                outcome.equals("Disqualification", true) -> "F"
+                // 回線を切ったまま戻らない・対局を放棄した側は、持ち時間が切れて負けになるので時間切れにする
+                outcome.equals("Timeout", true) || outcome.contains("Disconnect", true) || outcome.contains("Abandon", true) -> "T"
                 // "3.5 points"
                 outcome.endsWith("points", true) -> outcome.substringBefore(' ').toDoubleOrNull()?.let { fmtPoints(it) }
-                else -> null
+                // 運営の判断などの珍しい終わり方は、反則とは限らないので勝ちだけ書く (SGF の "B+")
+                else -> ""
             }
             return OgsGameSummary(
                 id = id,
@@ -90,6 +93,43 @@ data class OgsGameSummary(
         }
 
         private fun fmtPoints(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
+    }
+}
+
+/** 観戦できる対局の一覧 (gamelist/query の live) の1件 */
+data class OgsLiveGame(
+    val id: Long,
+    val size: Int,
+    val blackName: String,
+    val whiteName: String,
+    val moveNumber: Int,
+    val ranked: Boolean,
+    val handicap: Int,
+) {
+    val loadable: Boolean get() = size in BOARD_SIZES
+
+    companion object {
+        fun from(o: JSONObject): OgsLiveGame? {
+            val id = o.optLong("id", -1).takeIf { it > 0 } ?: return null
+            // 連碁 (チームで打つ碁) と非公開の対局は観戦の一覧に出さない
+            if (o.optBoolean("rengo", false) || o.optBoolean("private", false)) return null
+            val width = o.optInt("width", 0)
+            fun name(key: String): String {
+                val p = o.optJSONObject(key) ?: return ""
+                val rank = OgsCoord.rankText(p.optDouble("rank", Double.NaN))
+                val n = p.optString("username")
+                return if (rank != null) "$n [$rank]" else n
+            }
+            return OgsLiveGame(
+                id = id,
+                size = if (width == o.optInt("height", width)) width else 0,
+                blackName = name("black"),
+                whiteName = name("white"),
+                moveNumber = o.optInt("move_number", 0),
+                ranked = o.optBoolean("ranked", false),
+                handicap = o.optInt("handicap", 0),
+            )
+        }
     }
 }
 
@@ -252,6 +292,9 @@ class OgsClient(
         .build()
 
     @Volatile private var jwt: String = ""
+
+    /** WebSocket の認証に使う JWT を持っているか (ログインしていなければ匿名のもの) */
+    val hasJwt: Boolean get() = jwt.isNotEmpty()
     private var socket: WebSocket? = null
     private var connected = false
     private var wantConnected = false
@@ -269,6 +312,9 @@ class OgsClient(
     /** 回線の切り替わりを見るため、今使っている回線 */
     private var currentNetwork: Network? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    /** 返事を待っている問い合わせ (番号 → 返事) */
+    private var nextRequestId = 1
+    private val requests = mutableMapOf<Int, CompletableDeferred<Any?>>()
 
     /**
      * WebView に残っている OGS のセッションで利用者の情報と JWT を読む。ログインしていなければ null。
@@ -283,11 +329,9 @@ class OgsClient(
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val config = JSONObject(response.body?.string() ?: throw IOException("empty response"))
             val user = config.optJSONObject("user")
-            if (user == null || user.optBoolean("anonymous", true) || user.optLong("id", -1) <= 0) {
-                jwt = ""
-                return@use null
-            }
+            // ログインしていなくても匿名の JWT が来る。観戦はそれで認証する (認証しないと対局の内容が来ない)
             jwt = config.optString("user_jwt", "")
+            if (user == null || user.optBoolean("anonymous", true) || user.optLong("id", -1) <= 0) return@use null
             if (jwt.isEmpty()) return@use null
             val id = user.getLong("id")
             // レーティングは ui/config に無ければ、公開のプロフィールから取る
@@ -345,6 +389,55 @@ class OgsClient(
         return http.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             JSONObject(r.body?.string() ?: throw IOException("empty response"))
+        }
+    }
+
+    /**
+     * 観戦できる対局 (対局中のもの) を、強い対局者の順に from 番目から limit 件読む。
+     * sizes の路数 (9・13・19 のどれか) の対局だけを読む。
+     * WebSocket につないでから呼ぶ。返事が来なければ IOException
+     */
+    suspend fun fetchLiveGames(from: Int, sizes: Set<Int>, limit: Int = LIVE_PAGE_SIZE): Pair<List<OgsLiveGame>, Boolean> {
+        // OGS の一覧は路数を「出さない」条件で絞る
+        val where = JSONObject().put("hide_other", true)
+        for (n in listOf(9, 13, 19)) if (n !in sizes) where.put("hide_${n}x$n", true)
+        val r = request(
+            "gamelist/query",
+            JSONObject().put("list", "live").put("sort_by", "rank").put("from", from).put("limit", limit).put("where", where),
+        ) as? JSONObject ?: throw IOException("empty response")
+        val results = r.optJSONArray("results") ?: JSONArray()
+        val games = (0 until results.length()).mapNotNull { i -> results.optJSONObject(i)?.let { OgsLiveGame.from(it) } }
+        return games to (from + results.length() < r.optInt("size", 0))
+    }
+
+    /** size 路の観戦できる対局の数 */
+    suspend fun countLiveGames(size: Int): Int {
+        val where = JSONObject().put("hide_other", true)
+        for (n in listOf(9, 13, 19)) if (n != size) where.put("hide_${n}x$n", true)
+        val r = request(
+            "gamelist/query",
+            JSONObject().put("list", "live").put("sort_by", "rank").put("from", 0).put("limit", 1).put("where", where),
+        ) as? JSONObject ?: throw IOException("empty response")
+        return r.optInt("size", 0)
+    }
+
+    /** 返事の要るメッセージ ([コマンド, データ, 番号]) を送り、返事 ([番号, 結果, エラー]) を待つ (メインスレッドから) */
+    private suspend fun request(command: String, data: JSONObject): Any? {
+        val id = nextRequestId++
+        val reply = CompletableDeferred<Any?>()
+        requests[id] = reply
+        try {
+            val text = JSONArray().put(command).put(data).put(id).toString()
+            val ws = socket
+            if (!(connected && ws != null && ws.send(text))) {
+                queue.add(text)
+                if (wantConnected && socket == null) open()
+            }
+            return withTimeout(REQUEST_TIMEOUT_MS) { reply.await() }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            throw IOException("timeout")
+        } finally {
+            requests.remove(id)
         }
     }
 
@@ -410,7 +503,7 @@ class OgsClient(
                     reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS
                     lastPongAt = System.currentTimeMillis()
                     probeSentAt = 0L
-                    webSocket.send(
+                    if (jwt.isNotEmpty()) webSocket.send(
                         JSONArray().put("authenticate").put(
                             JSONObject().put("jwt", jwt).put("client", "goai").put("client_version", clientVersion)
                         ).toString()
@@ -425,8 +518,19 @@ class OgsClient(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val arr = runCatching { JSONArray(text) }.getOrNull() ?: return
-                val command = arr.opt(0) as? String ?: return // 番号で始まるのは送ったメッセージへの応答 (使っていない)
+                val first = arr.opt(0)
                 val data = arr.opt(1)
+                // 番号で始まるのは、request で送った問い合わせへの返事
+                if (first is Number) {
+                    val error = arr.opt(2)
+                    scope.launch(Dispatchers.Main) {
+                        val reply = requests[first.toInt()] ?: return@launch
+                        if (error != null && error != JSONObject.NULL) reply.completeExceptionally(IOException(error.toString()))
+                        else reply.complete(data)
+                    }
+                    return
+                }
+                val command = first as? String ?: return
                 scope.launch(Dispatchers.Main) {
                     if (socket !== webSocket) return@launch
                     when (command) {
@@ -573,6 +677,8 @@ class OgsClient(
         private const val INITIAL_RECONNECT_DELAY_MS = 3_000L
         private const val MAX_RECONNECT_DELAY_MS = 60_000L
         private const val GAMES_PAGE_SIZE = 30
+        private const val LIVE_PAGE_SIZE = 30
+        private const val REQUEST_TIMEOUT_MS = 15_000L
 
         fun newUuid(): String = UUID.randomUUID().toString()
     }

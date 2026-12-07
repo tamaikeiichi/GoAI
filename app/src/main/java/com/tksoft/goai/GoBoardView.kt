@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -41,6 +42,9 @@ private const val COLUMN_LABELS = "ABCDEFGHJKLMNOPQRSTUV"
 private const val NEXT_MOVE_ALPHA = 0.45f
 /** 碁盤の目の縦横比。実物の碁盤 (目の幅 約 22mm, 高さ 約 23.7mm) と同じく少し縦長にする */
 const val BOARD_CELL_ASPECT = 1.07f
+/** 盤の四隅の丸み (本物の碁盤の角の面取りくらい) */
+private val BOARD_CORNER = 6.dp
+private val MINI_BOARD_CORNER = 3.dp
 
 /** 黒番・白番などを示す石 (盤上の石と同じ描き方)。文字の ● ○ の代わりに使う */
 @Composable
@@ -176,7 +180,8 @@ fun GoBoardView(
         val cellH = this.size.height / cells
         fun center(x: Int, y: Int) = Offset(cell * (x + MARGIN), cellH * (y + MARGIN))
 
-        drawRect(boardColor)
+        // 盤の四隅は少しだけ丸くする
+        drawRoundRect(boardColor, cornerRadius = CornerRadius(BOARD_CORNER.toPx()))
         drawGrid(size, cell, cellH, boardContentColor ?: lineColor)
         drawCoordinates(size, cell, cellH, boardContentColor ?: labelColor)
 
@@ -365,4 +370,34 @@ private fun DrawScope.drawLabel(
     }
     val y = c.y - (paint.descent() + paint.ascent()) / 2
     drawContext.canvas.nativeCanvas.drawText(text, c.x, y, paint)
+}
+
+/**
+ * 一覧に出す小さな盤 (座標なし)。last は最後の手で、小さな印を付ける。
+ * drawGrid が使う MARGIN の代わりに半マスだけ空けて、石をなるべく大きくする
+ */
+@Composable
+fun MiniBoard(board: Board, last: Pair<Int, Int>?, modifier: Modifier = Modifier) {
+    Canvas(modifier.aspectRatio(1f)) {
+        drawRoundRect(woodBoardColor, cornerRadius = CornerRadius(MINI_BOARD_CORNER.toPx()))
+        val n = board.size
+        val cell = size.width / n
+        fun center(x: Int, y: Int) = Offset(cell * (x + 0.5f), cell * (y + 0.5f))
+        val stroke = (cell * 0.05f).coerceAtLeast(1f)
+        for (i in 0 until n) {
+            drawLine(lineColor, center(0, i), center(n - 1, i), strokeWidth = stroke)
+            drawLine(lineColor, center(i, 0), center(i, n - 1), strokeWidth = stroke)
+        }
+        for (y in 0 until n) for (x in 0 until n) {
+            val s = board[x, y]
+            if (s != Stone.EMPTY) drawStone(center(x, y), cell, s, alpha = 1f)
+        }
+        last?.let { (x, y) ->
+            val s = board[x, y]
+            if (s != Stone.EMPTY) drawCircle(
+                if (s == Stone.BLACK) Color.White else Color.Black,
+                radius = cell * 0.2f, center = center(x, y), style = Stroke(width = cell * 0.08f),
+            )
+        }
+    }
 }

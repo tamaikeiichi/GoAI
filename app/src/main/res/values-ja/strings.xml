@@ -22,6 +22,7 @@
     <string name="result_time">%1$sの時間切れ勝ち</string>
     <string name="result_forfeit">%1$sの反則勝ち</string>
     <string name="result_points">%1$sの %2$s 目勝ち</string>
+    <string name="result_win">%1$sの勝ち</string>
     <string name="rules">ルール</string>
     <string name="rules_japanese">日本ルール</string>
     <string name="rules_chinese">中国ルール</string>
@@ -53,6 +54,12 @@
     <string name="menu_settings">設定</string>
     <string name="menu_history">過去の棋譜</string>
     <string name="menu_ogs_games">OGS の棋譜</string>
+    <string name="ogs_watch">OGSで観戦</string>
+    <string name="ogs_stop_watching">観戦をやめる</string>
+    <string name="ogs_watch_empty">いま観戦できる対局はありません</string>
+    <string name="ogs_watch_moves">%1$d手目</string>
+    <string name="ogs_watch_handicap">%1$d子局</string>
+    <string name="ogs_watch_ranked">レーティング戦</string>
     <string name="ogs_games_empty">OGS に終わった対局がありません</string>
     <string name="ogs_games_more">さらに読み込む</string>
     <string name="ogs_games_size">%1$d路</string>

@@ -1,5 +1,23 @@
 package com.tksoft.goai
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
@@ -77,6 +95,8 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Description
@@ -139,6 +159,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -265,6 +286,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showOgsGames by rememberSaveable { mutableStateOf(false) }
+    var showOgsWatch by rememberSaveable { mutableStateOf(false) }
     // メニューを開いたら OGS にログインしているかを確かめる (「OGS の棋譜」を出すため)
     LaunchedEffect(showMenu) { if (showMenu) vm.refreshOgsUser() }
     var editingName by rememberSaveable { mutableStateOf<Stone?>(null) }
@@ -291,6 +313,12 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     val showMaximized = maximized && canMaximize
     // landscape では形勢グラフとボタンを下部バーではなく右の列の下に置き、盤を画面の高さいっぱいに大きくする
     val sidePanel = layout == ScreenLayout.LANDSCAPE && !showMaximized
+    // 観戦中に左端からスワイプ (戻る) したら、観戦をやめて観戦の一覧に戻る。
+    // 最大化やメニューの戻るは後に置いてあるので、そちらが先に効く
+    BackHandler(enabled = vm.ogsWatching) {
+        vm.stopWatchingOgs()
+        showOgsWatch = true
+    }
     BackHandler(enabled = showMaximized) { maximized = false }
     val coroutineScope = rememberCoroutineScope()
     var kifuIoMessage by remember { mutableStateOf<String?>(null) }
@@ -535,6 +563,18 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     showMenu = false
                     showOgsSettings = true
                 }
+                // OGS で打たれている対局を観戦する (ログインしていなくても見られる)。観戦中は「観戦をやめる」にする
+                if (vm.ogsWatching) {
+                    MenuItem(Icons.Outlined.VisibilityOff, text = { Text(stringResource(R.string.ogs_stop_watching)) }) {
+                        showMenu = false
+                        vm.stopWatchingOgs()
+                    }
+                } else {
+                    MenuItem(Icons.Outlined.Visibility, text = { Text(stringResource(R.string.ogs_watch)) }, enabled = free) {
+                        showMenu = false
+                        showOgsWatch = true
+                    }
+                }
                 MenuItem(Icons.Outlined.Settings, text = { Text(stringResource(R.string.menu_settings)) }) {
                     showMenu = false
                     showSettings = true
@@ -620,7 +660,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     showMenu = false
                     vm.judge()
                 }
-                if (vm.isPlayingGame || vm.ogsGame != null) {
+                if (vm.isPlayingGame || vm.ogsGame?.watching == false) {
                     MenuItem(Icons.Outlined.Flag, text = { Text(stringResource(R.string.resign)) }) {
                         showMenu = false
                         // OGS の対局は取り消せないので確かめてから投了する
@@ -731,6 +771,10 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
 
     if (showOgsGames) {
         OgsGamesDialog(vm, onDismiss = { showOgsGames = false })
+    }
+
+    if (showOgsWatch) {
+        OgsWatchDialog(vm, onDismiss = { showOgsWatch = false })
     }
 
     vm.judgementPopup?.let { r ->
@@ -1117,6 +1161,210 @@ private fun OgsGamesDialog(vm: GameViewModel, onDismiss: () -> Unit) {
         }
     }
 }
+
+/**
+ * OGS で打たれている対局の一覧 (強い対局者の順)。今の局面を小さな盤で並べ、選ぶと観戦を始める。
+ * 局面は画面に出ている対局の分だけ OGS から受け取り、手が打たれると盤も進む。
+ * 上の切り替えで盤の大きさを絞れる。この画面は M3 Expressive の部品と動きで作る
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
+    val games = remember { mutableStateListOf<OgsLiveGame>() }
+    // 出す盤の大きさ (複数選べる。どれか1つは選ぶ)
+    var sizeFilter by rememberSaveable { mutableStateOf(OgsMatchPrefs.SIZES.toSet()) }
+    var next by remember { mutableIntStateOf(0) }
+    var hasNext by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    fun loadMore() {
+        if (loading || !hasNext) return
+        loading = true
+        error = null
+        val sizes = sizeFilter
+        loadJob = coroutineScope.launch {
+            try {
+                val (list, more) = vm.fetchOgsLiveGames(next, sizes)
+                // このアプリで扱えない大きさの盤は出さない
+                games.addAll(list.filter { g -> g.loadable && games.none { it.id == g.id } })
+                next += OGS_LIVE_PAGE
+                hasNext = more
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            } finally {
+                loading = false
+            }
+        }
+    }
+    /** 盤の大きさを変えたら、読み込み途中のものを捨てて最初から読み直す */
+    fun selectSizes(sizes: Set<Int>) {
+        if (sizes == sizeFilter || sizes.isEmpty()) return
+        loadJob?.cancel()
+        loading = false
+        sizeFilter = sizes
+        games.clear()
+        next = 0
+        hasNext = true
+        error = null
+        loadMore()
+    }
+    // 盤の大きさごとの対局の数。対局の無い大きさのボタンは押せなくする (分かるまでは押せる)
+    var counts by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    DisposableEffect(Unit) { onDispose { vm.closeOgsWatchList() } }
+    LaunchedEffect(Unit) { loadMore() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            try {
+                counts = vm.fetchOgsLiveCounts()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            delay(OGS_LIVE_COUNT_INTERVAL_MS)
+        }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = MaterialTheme.colorScheme,
+            motionScheme = MotionScheme.expressive(),
+            shapes = MaterialTheme.shapes,
+            typography = MaterialTheme.typography,
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OgsSizeFilter(sizeFilter, counts, ::selectSizes, Modifier.weight(1f))
+                        IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
+                    }
+                    if (games.isEmpty() && !loading) {
+                        Text(
+                            error?.let { stringResource(R.string.ogs_network_error, it) } ?: stringResource(R.string.ogs_watch_empty),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        )
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 160.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(games, key = { it.id }) { g ->
+                            OgsWatchCard(vm, g, Modifier.animateItem(), onClick = { onDismiss(); vm.watchOgsGame(g.id) })
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            // 一覧の終わりまでスクロールしたら (この欄が画面に出たら)、続きを自動で読む。
+                            // 読めなかったときだけ「さらに読み込む」を出して、押して読み直せるようにする
+                            LaunchedEffect(next, error, sizeFilter) {
+                                if (hasNext && error == null && games.isNotEmpty()) loadMore()
+                            }
+                            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                when {
+                                    loading -> LoadingIndicator(Modifier.size(48.dp))
+                                    hasNext && error != null && games.isNotEmpty() ->
+                                        TextButton(onClick = { loadMore() }) { Text(stringResource(R.string.ogs_games_more)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 観戦の一覧に出す盤の大きさ (M3 Expressive のつながったボタン)。複数選べるが、最後の1つは外せない
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OgsSizeFilter(selected: Set<Int>, counts: Map<Int, Int>, onSelect: (Set<Int>) -> Unit, modifier: Modifier = Modifier) {
+    val options = OgsMatchPrefs.SIZES
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        options.forEachIndexed { i, size ->
+            // いま対局の無い大きさは押せなくする (M3 の無効の見た目で薄くなる)
+            val available = counts[size] != 0
+            ToggleButton(
+                checked = size in selected && available,
+                onCheckedChange = { on -> onSelect(if (on) selected + size else selected - size) },
+                enabled = available,
+                modifier = Modifier.weight(1f).semantics { role = Role.Checkbox },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+            ) {
+                Text(stringResource(R.string.board_size_format, size), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** 観戦の一覧の1局: 今の局面と対局者 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OgsWatchCard(vm: GameViewModel, g: OgsLiveGame, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // 画面に出ているあいだだけ局面を受け取る
+    DisposableEffect(g.id) {
+        vm.startOgsPreview(g.id)
+        onDispose { vm.stopOgsPreview(g.id) }
+    }
+    val preview = vm.ogsPreviews[g.id]
+    Card(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(10.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                if (preview != null) MiniBoard(preview.board, preview.last, Modifier.fillMaxSize())
+                else LoadingIndicator(Modifier.size(40.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            for (stone in listOf(Stone.BLACK, Stone.WHITE)) {
+                // 手番の側の名前を濃く、もう一方を薄くする (盤の上下の対局者と同じ)
+                val toMove = preview?.toPlay?.let { it == stone } ?: true
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(if (toMove) 1f else 0.6f)) {
+                    StoneIcon(stone, Modifier.size(12.dp))
+                    Text(
+                        " " + (if (stone == Stone.BLACK) g.blackName else g.whiteName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            val info = listOfNotNull(
+                stringResource(R.string.ogs_games_size, g.size),
+                stringResource(R.string.ogs_watch_moves, preview?.moveCount ?: g.moveNumber),
+                g.handicap.takeIf { it > 0 }?.let { stringResource(R.string.ogs_watch_handicap, it) },
+                if (g.ranked) stringResource(R.string.ogs_watch_ranked) else null,
+            ).joinToString("  ")
+            Text(info, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 盤の大きさごとの対局の数を読み直す間隔 */
+private const val OGS_LIVE_COUNT_INTERVAL_MS = 30_000L
+
+/** OgsClient.fetchLiveGames の1回に読む件数 */
+private const val OGS_LIVE_PAGE = 30
 
 /** 上の対局者 (AI)・盤・下の対局者 (あなた) */
 @Composable
@@ -1580,6 +1828,16 @@ private fun BottomButtons(vm: GameViewModel, onResign: () -> Unit) {
                 else vm.loadSgf(text)
             },
         )
+        if (vm.ogsWatching) {
+            // OGS で観戦中は、観戦をやめるボタンだけ置く (AI は使えない)
+            BarButton(
+                icon = { Icon(Icons.Outlined.VisibilityOff, stringResource(R.string.ogs_stop_watching)) },
+                label = stringResource(R.string.ogs_stop_watching),
+                enabled = true,
+                onClick = vm::stopWatchingOgs,
+            )
+            return@Row
+        }
         if (vm.ogsGame != null) {
             // OGS で対局中は、解析などの代わりにパスと投了を置く (AI は使えない)
             BarButton(
@@ -1715,9 +1973,10 @@ private fun resultText(code: String): String {
         detail.lowercase() in setOf("t", "time") -> stringResource(R.string.result_time, winner)
         detail.lowercase() in setOf("f", "forfeit", "illegal") -> stringResource(R.string.result_forfeit, winner)
         // 数字でなければ (他のソフトの独自の書き方) 「目勝ち」を付けずにそのまま出す
+        // "B+" (理由の書いていない勝ち。OGS の運営の判断などで終わった対局)
+        detail.isEmpty() -> stringResource(R.string.result_win, winner)
         detail.toDoubleOrNull() == null -> code
-        detail.isNotEmpty() -> stringResource(R.string.result_points, winner, detail)
-        else -> code
+        else -> stringResource(R.string.result_points, winner, detail)
     }
 }
 

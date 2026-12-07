@@ -22,6 +22,7 @@
     <string name="result_time">%1$s超时胜</string>
     <string name="result_forfeit">%1$s犯规胜</string>
     <string name="result_points">%1$s胜 %2$s 目</string>
+    <string name="result_win">%1$s胜</string>
     <string name="rules">规则</string>
     <string name="rules_japanese">日本规则</string>
     <string name="rules_chinese">中国规则</string>
@@ -53,6 +54,12 @@
     <string name="menu_settings">设置</string>
     <string name="menu_history">历史棋谱</string>
     <string name="menu_ogs_games">OGS 棋谱</string>
+    <string name="ogs_watch">OGS 观战</string>
+    <string name="ogs_stop_watching">停止观战</string>
+    <string name="ogs_watch_empty">现在没有可以观战的对局</string>
+    <string name="ogs_watch_moves">第%1$d手</string>
+    <string name="ogs_watch_handicap">让%1$d子</string>
+    <string name="ogs_watch_ranked">升降级对局</string>
     <string name="ogs_games_empty">OGS 上没有已结束的对局</string>
     <string name="ogs_games_more">加载更多</string>
     <string name="ogs_games_size">%1$d路</string>
