@@ -5,11 +5,13 @@ import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
@@ -99,6 +102,9 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -1284,6 +1290,9 @@ private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
     val games = remember { mutableStateListOf<OgsLiveGame>() }
     // 出す盤の大きさ (複数選べる。どれか1つは選ぶ)
     var sizeFilter by rememberSaveable { mutableStateOf(OgsMatchPrefs.SIZES.toSet()) }
+    // 手数・レーティングでの並べ替え。OGS の一覧は決まった順にしか並べられないので、並べ替えるときは全部読んでから並べる
+    var sortName by rememberSaveable { mutableStateOf(OgsWatchSort.NONE.name) }
+    val sort = OgsWatchSort.valueOf(sortName)
     var next by remember { mutableIntStateOf(0) }
     var hasNext by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
@@ -1323,6 +1332,23 @@ private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
         error = null
         loadMore()
     }
+    // 並べ替えを変えたら、一覧の一番上に戻る
+    val gridState = rememberLazyGridState()
+    var lastSort by remember { mutableStateOf(sort) }
+    LaunchedEffect(sort) {
+        if (sort != lastSort) {
+            lastSort = sort
+            gridState.scrollToItem(0)
+        }
+    }
+    val shown = when (sort) {
+        OgsWatchSort.NONE -> games
+        OgsWatchSort.MOVES_ASCENDING -> games.sortedBy { it.moveNumber }
+        OgsWatchSort.MOVES_DESCENDING -> games.sortedByDescending { it.moveNumber }
+        // レーティングの分からない対局は後ろに置く
+        OgsWatchSort.RATING_DESCENDING -> games.sortedWith(compareBy(nullsLast()) { g -> g.higherRating?.let { -it } })
+        OgsWatchSort.RATING_ASCENDING -> games.sortedWith(compareBy(nullsLast()) { g -> g.lowerRating })
+    }
     // 盤の大きさごとの対局の数。対局の無い大きさのボタンは押せなくする (分かるまでは押せる)
     var counts by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
     DisposableEffect(Unit) { onDispose { vm.closeOgsWatchList() } }
@@ -1350,12 +1376,48 @@ private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
         ) {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OgsSizeFilter(sizeFilter, counts, ::selectSizes, Modifier.weight(1f))
+                    // 並べ替えのボタン。盤の大きさのボタンと同じ、つながったボタン (選んでいるほうが丸くなる)
+                    val sortButtons: @Composable () -> Unit = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                            OgsSortButton(
+                                sort, OgsWatchSort.MOVES, onClick = { sortName = sort.next(OgsWatchSort.MOVES).name },
+                                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                            )
+                            OgsSortButton(
+                                sort, OgsWatchSort.RATING, onClick = { sortName = sort.next(OgsWatchSort.RATING).name },
+                                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                            )
+                        }
+                    }
+                    val closeButton: @Composable () -> Unit = {
                         IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        if (maxWidth >= OGS_WATCH_ONE_ROW_WIDTH) {
+                            // 横に広ければ、盤の大きさと並べ替えを1行に並べる (盤の大きさのボタンを横に伸ばさない)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                OgsSizeFilter(sizeFilter, counts, ::selectSizes, fill = false)
+                                sortButtons()
+                                Spacer(Modifier.weight(1f))
+                                closeButton()
+                            }
+                        } else {
+                            // 狭ければ、1行目に盤の大きさ (幅いっぱい)、2行目に並べ替え
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OgsSizeFilter(sizeFilter, counts, ::selectSizes, Modifier.weight(1f))
+                                    closeButton()
+                                }
+                                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { sortButtons() }
+                            }
+                        }
                     }
                     if (games.isEmpty() && !loading) {
                         Text(
@@ -1367,12 +1429,13 @@ private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 160.dp),
+                        state = gridState,
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         contentPadding = PaddingValues(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(games, key = { it.id }) { g ->
+                        items(shown, key = { it.id }) { g ->
                             OgsWatchCard(vm, g, Modifier.animateItem(), onClick = { onDismiss(); vm.watchOgsGame(g.id) })
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1380,6 +1443,10 @@ private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
                             // 読めなかったときだけ「さらに読み込む」を出して、押して読み直せるようにする
                             LaunchedEffect(next, error, sizeFilter) {
                                 if (hasNext && error == null && games.isNotEmpty()) loadMore()
+                            }
+                            // 手数で並べるときは、一覧の終わりまで続けて読む (途中までで並べると順番が変わってしまう)
+                            LaunchedEffect(next, error, sizeFilter, sort) {
+                                if (sort != OgsWatchSort.NONE && hasNext && error == null) loadMore()
                             }
                             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                                 when {
@@ -1397,11 +1464,100 @@ private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
 }
 
 /**
+ * 観戦の一覧の並べ替え (一度に1つ)。手数のボタンは 少ない順 → 多い順 → なし、
+ * レーティングのボタンは 高いほうの対局者で高い順 → 低いほうの対局者で低い順 → なし と切り替わる
+ */
+private enum class OgsWatchSort {
+    NONE, MOVES_ASCENDING, MOVES_DESCENDING, RATING_DESCENDING, RATING_ASCENDING;
+
+    /** 並べ替えに使うもの (ボタン1つ分) */
+    enum class Key { MOVES, RATING }
+
+    val key: Key? get() = when (this) {
+        NONE -> null
+        MOVES_ASCENDING, MOVES_DESCENDING -> Key.MOVES
+        RATING_DESCENDING, RATING_ASCENDING -> Key.RATING
+    }
+
+    /** key のボタンを押したときの次の並べ替え。ほかのボタンで並べ替えていれば、key の1つ目から */
+    fun next(key: Key): OgsWatchSort = when (key) {
+        Key.MOVES -> when (this) {
+            MOVES_ASCENDING -> MOVES_DESCENDING
+            MOVES_DESCENDING -> NONE
+            else -> MOVES_ASCENDING
+        }
+        Key.RATING -> when (this) {
+            RATING_DESCENDING -> RATING_ASCENDING
+            RATING_ASCENDING -> NONE
+            else -> RATING_DESCENDING
+        }
+    }
+
+    companion object {
+        val MOVES = Key.MOVES
+        val RATING = Key.RATING
+    }
+}
+
+/**
+ * key で並べ替えるボタン (M3 Expressive のつながったボタンの1つ)。文字は「手数」「レーティング」だけにして、
+ * key で並べ替えているあいだは選んだ見た目になり、矢印で向きを出す (読み上げでは向きも言う)
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OgsSortButton(
+    sort: OgsWatchSort,
+    key: OgsWatchSort.Key,
+    onClick: () -> Unit,
+    shapes: ToggleButtonShapes,
+    modifier: Modifier = Modifier,
+) {
+    val active = sort.key == key
+    val state = stringResource(
+        when {
+            !active -> R.string.ogs_watch_sort_off
+            sort == OgsWatchSort.MOVES_ASCENDING -> R.string.ogs_watch_sort_ascending
+            sort == OgsWatchSort.MOVES_DESCENDING -> R.string.ogs_watch_sort_descending
+            sort == OgsWatchSort.RATING_DESCENDING -> R.string.ogs_watch_sort_rating_descending
+            else -> R.string.ogs_watch_sort_rating_ascending
+        }
+    )
+    ToggleButton(
+        checked = active,
+        onCheckedChange = { onClick() },
+        modifier = modifier.semantics { stateDescription = state },
+        shapes = shapes,
+    ) {
+        Icon(
+            when {
+                !active -> Icons.Outlined.SwapVert
+                sort == OgsWatchSort.MOVES_ASCENDING || sort == OgsWatchSort.RATING_ASCENDING -> Icons.Outlined.ArrowUpward
+                else -> Icons.Outlined.ArrowDownward
+            },
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize),
+        )
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(
+            stringResource(if (key == OgsWatchSort.MOVES) R.string.ogs_watch_sort_moves else R.string.ogs_watch_sort_rating),
+            maxLines = 1,
+        )
+    }
+}
+
+/**
  * 観戦の一覧に出す盤の大きさ (M3 Expressive のつながったボタン)。複数選べるが、最後の1つは外せない
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun OgsSizeFilter(selected: Set<Int>, counts: Map<Int, Int>, onSelect: (Set<Int>) -> Unit, modifier: Modifier = Modifier) {
+private fun OgsSizeFilter(
+    selected: Set<Int>,
+    counts: Map<Int, Int>,
+    onSelect: (Set<Int>) -> Unit,
+    modifier: Modifier = Modifier,
+    /** 幅いっぱいに広げるか (広げなければ、ボタンは文字に合わせた幅) */
+    fill: Boolean = true,
+) {
     val options = OgsMatchPrefs.SIZES
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         options.forEachIndexed { i, size ->
@@ -1411,7 +1567,8 @@ private fun OgsSizeFilter(selected: Set<Int>, counts: Map<Int, Int>, onSelect: (
                 checked = size in selected && available,
                 onCheckedChange = { on -> onSelect(if (on) selected + size else selected - size) },
                 enabled = available,
-                modifier = Modifier.weight(1f).semantics { role = Role.Checkbox },
+                modifier = (if (fill) Modifier.weight(1f) else Modifier.widthIn(min = OGS_SIZE_BUTTON_MIN_WIDTH))
+                    .semantics { role = Role.Checkbox },
                 shapes = when (i) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -1476,6 +1633,10 @@ private const val OGS_LIVE_COUNT_INTERVAL_MS = 30_000L
 
 /** OgsClient.fetchLiveGames の1回に読む件数 */
 private const val OGS_LIVE_PAGE = 30
+/** 観戦の一覧の上のボタンを1行に並べる幅 (これより狭ければ盤の大きさと並べ替えを2行にする) */
+private val OGS_WATCH_ONE_ROW_WIDTH = 600.dp
+/** 1行に並べるときの盤の大きさのボタンの幅 */
+private val OGS_SIZE_BUTTON_MIN_WIDTH = 88.dp
 
 /** 上の対局者 (AI)・盤・下の対局者 (あなた) */
 @Composable
@@ -1601,11 +1762,18 @@ private fun OgsChat(vm: GameViewModel, modifier: Modifier, expanded: Boolean = f
     OgsChatPanel(
         lines = g.chat,
         myId = vm.ogsUser?.id,
-        canSend = g.myColor != null && g.phase != OgsPhase.FINISHED && vm.ogsConnected,
+        canSend = vm.ogsCanChat && g.phase != OgsPhase.FINISHED && vm.ogsConnected,
         onSend = vm::sendOgsChat,
         modifier = modifier,
         expanded = expanded,
         onToggleExpand = onToggleExpand,
+        hint = stringResource(
+            when {
+                !g.watching -> R.string.ogs_chat_hint
+                vm.ogsUser != null -> R.string.ogs_chat_hint_spectator
+                else -> R.string.ogs_chat_hint_login
+            }
+        ),
     )
 }
 

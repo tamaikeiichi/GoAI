@@ -68,6 +68,8 @@ fun OgsChatPanel(
     expanded: Boolean = false,
     /** 吹き出しの所をタップしたとき (大きくする・元に戻す)。null ならタップしても何もしない */
     onToggleExpand: (() -> Unit)? = null,
+    /** 入力欄に薄く出す説明 */
+    hint: String = stringResource(R.string.ogs_chat_hint),
 ) {
     // アプリのテーマは標準のモーションなので、チャット欄だけ Expressive の弾むモーションを使う
     val motion = MotionScheme.expressive()
@@ -103,7 +105,7 @@ fun OgsChatPanel(
             }
             // 幅が狭いとき (正方形の画面の右の列など) は送信ボタンを小さくして、入力欄の幅を残す
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                ChatInput(canSend, motion, compact = maxWidth < COMPACT_WIDTH, onSend = onSend)
+                ChatInput(canSend, hint, motion, compact = maxWidth < COMPACT_WIDTH, onSend = onSend)
             }
         }
     }
@@ -232,7 +234,7 @@ private fun Avatar(name: String) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChatInput(canSend: Boolean, motion: MotionScheme, compact: Boolean, onSend: (String) -> Boolean) {
+private fun ChatInput(canSend: Boolean, hint: String, motion: MotionScheme, compact: Boolean, onSend: (String) -> Boolean) {
     val height = if (compact) INPUT_HEIGHT_COMPACT else INPUT_HEIGHT
     var text by rememberSaveable { mutableStateOf("") }
     val ready = canSend && text.isNotBlank()
@@ -262,7 +264,7 @@ private fun ChatInput(canSend: Boolean, motion: MotionScheme, compact: Boolean, 
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (text.isEmpty()) Text(
-                            stringResource(R.string.ogs_chat_hint),
+                            hint,
                             style = textStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

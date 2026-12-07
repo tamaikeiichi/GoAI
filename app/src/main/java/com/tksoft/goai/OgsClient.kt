@@ -107,8 +107,16 @@ data class OgsLiveGame(
     val moveNumber: Int,
     val ranked: Boolean,
     val handicap: Int,
+    /** 対局者の OGS のレーティング (ratings.overall.rating。分からなければ NaN) */
+    val blackRating: Double = Double.NaN,
+    val whiteRating: Double = Double.NaN,
 ) {
     val loadable: Boolean get() = size in BOARD_SIZES
+
+    /** レーティングの高いほうの対局者のレーティング (どちらも分からなければ null) */
+    val higherRating: Double? get() = listOf(blackRating, whiteRating).filterNot { it.isNaN() }.maxOrNull()
+    /** レーティングの低いほうの対局者のレーティング (どちらも分からなければ null) */
+    val lowerRating: Double? get() = listOf(blackRating, whiteRating).filterNot { it.isNaN() }.minOrNull()
 
     companion object {
         fun from(o: JSONObject): OgsLiveGame? {
@@ -122,6 +130,9 @@ data class OgsLiveGame(
                 val n = p.optString("username")
                 return if (rank != null) "$n [$rank]" else n
             }
+            fun rating(key: String): Double =
+                o.optJSONObject(key)?.optJSONObject("ratings")?.optJSONObject("overall")?.optDouble("rating", Double.NaN)
+                    ?: Double.NaN
             return OgsLiveGame(
                 id = id,
                 size = if (width == o.optInt("height", width)) width else 0,
@@ -130,6 +141,8 @@ data class OgsLiveGame(
                 moveNumber = o.optInt("move_number", 0),
                 ranked = o.optBoolean("ranked", false),
                 handicap = o.optInt("handicap", 0),
+                blackRating = rating("black"),
+                whiteRating = rating("white"),
             )
         }
     }

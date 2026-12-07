@@ -57,6 +57,13 @@
     <string name="ogs_watch">OGSで観戦</string>
     <string name="ogs_stop_watching">観戦をやめる</string>
     <string name="ogs_watch_empty">いま観戦できる対局はありません</string>
+    <string name="ogs_watch_sort_moves">手数</string>
+    <string name="ogs_watch_sort_rating">レーティング</string>
+    <string name="ogs_watch_sort_off">並べ替えなし</string>
+    <string name="ogs_watch_sort_ascending">手数の少ない順</string>
+    <string name="ogs_watch_sort_descending">手数の多い順</string>
+    <string name="ogs_watch_sort_rating_descending">レーティングの高い順</string>
+    <string name="ogs_watch_sort_rating_ascending">レーティングの低い順</string>
     <string name="ogs_watch_moves">%1$d手目</string>
     <string name="ogs_watch_handicap">%1$d子局</string>
     <string name="ogs_watch_ranked">レーティング戦</string>
@@ -163,6 +170,8 @@
     <string name="ogs_reconnecting">OGS に再接続中…</string>
     <string name="ogs_move_not_delivered">手が OGS に届かなかったので、もう一度打ってください</string>
     <string name="ogs_chat_hint">相手にメッセージ</string>
+    <string name="ogs_chat_hint_spectator">観戦者にメッセージ</string>
+    <string name="ogs_chat_hint_login">ログインすると書けます</string>
     <string name="ogs_chat_send">送信</string>
     <string name="ogs_chat_empty">まだメッセージはありません</string>
     <string name="ogs_chat_move">%1$d手目</string>

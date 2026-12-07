@@ -1641,24 +1641,34 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     }
 
     private fun onOgsChat(g: OgsGame, obj: JSONObject) {
-        // 対局者どうしの main だけを出す (観戦者のチャットは対局中の対局者には見せない)
+        // 対局者どうしの main を出す。観戦者のチャット (spectator) は、観戦中だけ出す
+        // (対局中の対局者には見せない。OGS のサイトと同じ)
         val channel = obj.optString("channel", "main")
-        if (channel != "main") return
+        if (channel != "main" && !(channel == "spectator" && g.watching)) return
         val line = OgsChatLine.parse(obj.optJSONObject("line") ?: obj) ?: return
         // つなぎ直したときに同じ行がもう一度来ても重ねない
         if (g.chat.any { it.id == line.id }) return
         g.chat.add(line)
     }
 
-    /** 対局のチャットに書く。サーバーから game/<id>/chat で返ってきたものを出すので、ここでは足さない */
+    /** 対局のチャットに書けるか (対局者か、ログインして観戦している) */
+    val ogsCanChat: Boolean get() {
+        val g = ogsGame ?: return false
+        return if (g.watching) ogsUser != null else g.myColor != null
+    }
+
+    /**
+     * 対局のチャットに書く。観戦中は観戦者のチャット (spectator) に書く。
+     * サーバーから game/<id>/chat で返ってきたものを出すので、ここでは足さない
+     */
     fun sendOgsChat(text: String): Boolean {
         val g = ogsGame ?: return false
         val body = text.trim()
-        if (body.isEmpty() || g.myColor == null) return false
+        if (body.isEmpty() || !ogsCanChat) return false
         if (!ogsConnected) { message = str(R.string.ogs_reconnecting); return false }
         ogs.send(
             "game/chat",
-            JSONObject().put("game_id", g.id).put("type", "main").put("move_number", g.moves.size).put("body", body)
+            JSONObject().put("game_id", g.id).put("type", if (g.watching) "spectator" else "main").put("move_number", g.moves.size).put("body", body)
         )
         return true
     }

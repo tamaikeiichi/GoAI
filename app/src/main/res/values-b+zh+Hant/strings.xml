@@ -57,6 +57,13 @@
     <string name="ogs_watch">OGS 觀戰</string>
     <string name="ogs_stop_watching">停止觀戰</string>
     <string name="ogs_watch_empty">現在沒有可以觀戰的對局</string>
+    <string name="ogs_watch_sort_moves">手數</string>
+    <string name="ogs_watch_sort_rating">等級分</string>
+    <string name="ogs_watch_sort_off">不排序</string>
+    <string name="ogs_watch_sort_ascending">手數少的在前</string>
+    <string name="ogs_watch_sort_descending">手數多的在前</string>
+    <string name="ogs_watch_sort_rating_descending">等級分高的在前</string>
+    <string name="ogs_watch_sort_rating_ascending">等級分低的在前</string>
     <string name="ogs_watch_moves">第%1$d手</string>
     <string name="ogs_watch_handicap">讓%1$d子</string>
     <string name="ogs_watch_ranked">升降級對局</string>
@@ -163,6 +170,8 @@
     <string name="ogs_reconnecting">正在重新連線 OGS…</string>
     <string name="ogs_move_not_delivered">這一手沒有送達 OGS，請重新落子。</string>
     <string name="ogs_chat_hint">傳訊息給對手</string>
+    <string name="ogs_chat_hint_spectator">給觀戰者發訊息</string>
+    <string name="ogs_chat_hint_login">登入後可發言</string>
     <string name="ogs_chat_send">傳送</string>
     <string name="ogs_chat_empty">還沒有訊息</string>
     <string name="ogs_chat_move">第%1$d手</string>
