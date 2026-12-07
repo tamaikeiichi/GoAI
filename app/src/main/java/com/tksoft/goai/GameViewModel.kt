@@ -136,6 +136,8 @@ private const val OGS_MOVE_ECHO_WAIT_MS = 3_000L
 private const val BOT_REPLY_TIMEOUT_MS = 30_000L
 
 private const val PREF_OGS_ACTIVE_GAME = "ogs_active_game"
+private const val PREF_OGS_WATCH_SIZES = "ogs_watch_sizes"
+private const val PREF_OGS_WATCH_SORT = "ogs_watch_sort"
 
 class GameViewModel(application: Application) : AndroidViewModel(application), OgsClient.Listener {
     // 盤の大きさによって使うネットが違うので、ネットを変えるときはエンジンを作り直す
@@ -1672,6 +1674,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         )
         return true
     }
+
+    /** 観戦の一覧で出す盤の大きさ (一覧を閉じても、アプリを起動し直しても覚えておく) */
+    var ogsWatchSizes: Set<Int>
+        get() = prefs.getString(PREF_OGS_WATCH_SIZES, null)
+            ?.split(',')?.mapNotNull { it.toIntOrNull() }?.filter { it in OgsMatchPrefs.SIZES }?.toSet()
+            ?.takeIf { it.isNotEmpty() } ?: OgsMatchPrefs.SIZES.toSet()
+        set(value) = prefs.edit().putString(PREF_OGS_WATCH_SIZES, value.sorted().joinToString(",")).apply()
+
+    /** 観戦の一覧の並べ替え (名前で覚えておく。空なら並べ替えない) */
+    var ogsWatchSort: String
+        get() = prefs.getString(PREF_OGS_WATCH_SORT, "") ?: ""
+        set(value) = prefs.edit().putString(PREF_OGS_WATCH_SORT, value).apply()
 
     /** 観戦中か (OGS の対局を見ているだけで、打たない) */
     val ogsWatching: Boolean get() = ogsGame?.watching == true

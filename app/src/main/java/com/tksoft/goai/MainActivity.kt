@@ -1290,10 +1290,15 @@ private fun OgsGamesDialog(vm: GameViewModel, onDismiss: () -> Unit) {
 private fun OgsWatchDialog(vm: GameViewModel, onDismiss: () -> Unit) {
     val games = remember { mutableStateListOf<OgsLiveGame>() }
     // 出す盤の大きさ (複数選べる。どれか1つは選ぶ)
-    var sizeFilter by rememberSaveable { mutableStateOf(OgsMatchPrefs.SIZES.toSet()) }
+    // 盤の大きさと並べ替えは覚えておき、次に一覧を開いたときも同じにする
+    var sizeFilter by rememberSaveable { mutableStateOf(vm.ogsWatchSizes) }
     // 手数・レーティングでの並べ替え。OGS の一覧は決まった順にしか並べられないので、並べ替えるときは全部読んでから並べる
-    var sortName by rememberSaveable { mutableStateOf(OgsWatchSort.NONE.name) }
-    val sort = OgsWatchSort.valueOf(sortName)
+    var sortName by rememberSaveable { mutableStateOf(vm.ogsWatchSort) }
+    val sort = OgsWatchSort.entries.firstOrNull { it.name == sortName } ?: OgsWatchSort.NONE
+    LaunchedEffect(sizeFilter, sortName) {
+        vm.ogsWatchSizes = sizeFilter
+        vm.ogsWatchSort = sortName
+    }
     var next by remember { mutableIntStateOf(0) }
     var hasNext by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
