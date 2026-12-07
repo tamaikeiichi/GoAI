@@ -62,7 +62,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -308,6 +309,12 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     var maximized by rememberSaveable { mutableStateOf(false) }
     // OGS の対局中にチャット欄をタップすると、下部バーを隠してチャット欄を大きくする (もう一度タップで戻す)
     var chatExpanded by rememberSaveable { mutableStateOf(false) }
+    // 画面 (ダイアログ・最大化など) が変わったら、入りきらない文字をまた流す
+    LaunchedEffect(showSettings, showHistory, showMenu, showOgsGames, showOgsWatch, editingName, showOgsSettings, maximized, chatExpanded) {
+        ScreenChanges.changed()
+    }
+    // ほかのアプリから戻ったときも
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { ScreenChanges.changed() }
     LaunchedEffect(vm.ogsGame == null) { if (vm.ogsGame == null) chatExpanded = false }
     // 下部バーの高さ (隠しても盤の大きさを変えないため、出ていたときの高さを覚えておく)
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
@@ -1526,10 +1533,9 @@ private fun OgsSortButton(
             modifier = Modifier.size(ButtonDefaults.IconSize),
         )
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text(
+        MarqueeText(
             stringResource(if (key == OgsWatchSort.MOVES) R.string.ogs_watch_sort_moves else R.string.ogs_watch_sort_rating),
-            maxLines = 1,
-            modifier = if (fill) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier,
+            marquee = fill,
         )
     }
 }
@@ -1563,11 +1569,7 @@ private fun OgsSizeFilter(
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
             ) {
-                Text(
-                    stringResource(R.string.board_size_format, size),
-                    maxLines = 1,
-                    modifier = if (fill) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier,
-                )
+                MarqueeText(stringResource(R.string.board_size_format, size), marquee = fill)
             }
         }
     }
@@ -1609,13 +1611,23 @@ private fun OgsWatchCard(vm: GameViewModel, g: OgsLiveGame, modifier: Modifier =
                     )
                 }
             }
+            // 路・手目・子局は切らずに出し、入りきらなければ「レーティング」だけを流す
             val info = listOfNotNull(
                 stringResource(R.string.ogs_games_size, g.size),
                 stringResource(R.string.ogs_watch_moves, preview?.moveCount ?: g.moveNumber),
                 g.handicap.takeIf { it > 0 }?.let { stringResource(R.string.ogs_watch_handicap, it) },
-                if (g.ranked) stringResource(R.string.ogs_watch_ranked) else null,
             ).joinToString("  ")
-            Text(info, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val infoStyle = MaterialTheme.typography.labelMedium
+            val infoColor = MaterialTheme.colorScheme.onSurfaceVariant
+            Row {
+                Text(info, style = infoStyle, color = infoColor, maxLines = 1, softWrap = false)
+                if (g.ranked) MarqueeText(
+                    stringResource(R.string.ogs_watch_ranked),
+                    style = infoStyle,
+                    color = infoColor,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
         }
     }
 }
@@ -1907,13 +1919,13 @@ private fun PlayerChip(vm: GameViewModel, stone: Stone, modifier: Modifier = Mod
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // アゲハマとコミは切らない (名前は切れてもよい)
                 Text(
                     text = capturesText(stone, if (stone == Stone.BLACK) game.capturedByBlack else game.capturedByWhite, vm.settings.komi),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    softWrap = false,
                 )
                 timeLeftText(vm, stone)?.let {
                     Text(
@@ -2277,7 +2289,7 @@ private fun RowScope.BarButton(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             icon()
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.basicMarquee())
+            MarqueeText(label, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

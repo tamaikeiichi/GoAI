@@ -263,12 +263,8 @@ private fun ChatInput(canSend: Boolean, hint: String, motion: MotionScheme, comp
                         Modifier.heightIn(min = height).padding(horizontal = if (compact) 14.dp else 20.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (text.isEmpty()) Text(
-                            hint,
-                            style = textStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        // 画面が狭くて入りきらなければ流す
+                        if (text.isEmpty()) MarqueeText(hint, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         inner()
                     }
                 },

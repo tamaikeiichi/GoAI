@@ -170,7 +170,7 @@
     <string name="ogs_reconnecting">正在重新連線 OGS…</string>
     <string name="ogs_move_not_delivered">這一手沒有送達 OGS，請重新落子。</string>
     <string name="ogs_chat_hint">傳訊息給對手</string>
-    <string name="ogs_chat_hint_spectator">給觀戰者發訊息</string>
+    <string name="ogs_chat_hint_spectator">對局者看不到</string>
     <string name="ogs_chat_hint_login">登入後可發言</string>
     <string name="ogs_chat_send">傳送</string>
     <string name="ogs_chat_empty">還沒有訊息</string>

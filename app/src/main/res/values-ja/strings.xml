@@ -170,7 +170,7 @@
     <string name="ogs_reconnecting">OGS に再接続中…</string>
     <string name="ogs_move_not_delivered">手が OGS に届かなかったので、もう一度打ってください</string>
     <string name="ogs_chat_hint">相手にメッセージ</string>
-    <string name="ogs_chat_hint_spectator">観戦者にメッセージ</string>
+    <string name="ogs_chat_hint_spectator">対局者には見えません</string>
     <string name="ogs_chat_hint_login">ログインすると書けます</string>
     <string name="ogs_chat_send">送信</string>
     <string name="ogs_chat_empty">まだメッセージはありません</string>
