@@ -172,6 +172,8 @@
     <string name="ogs_chat_hint">Message your opponent</string>
     <string name="ogs_chat_hint_spectator">Hidden from the players</string>
     <string name="ogs_chat_hint_login">Log in to chat</string>
+    <string name="ogs_chat_hint_finished">Visible to players and spectators</string>
+    <string name="ogs_chat_close">Close chat</string>
     <string name="ogs_chat_send">Send</string>
     <string name="ogs_chat_empty">No messages yet</string>
     <string name="ogs_chat_move">Move %1$d</string>

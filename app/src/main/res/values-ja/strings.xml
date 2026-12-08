@@ -172,6 +172,8 @@
     <string name="ogs_chat_hint">相手にメッセージ</string>
     <string name="ogs_chat_hint_spectator">対局者には見えません</string>
     <string name="ogs_chat_hint_login">ログインすると書けます</string>
+    <string name="ogs_chat_hint_finished">対局者にも観戦者にも見えます</string>
+    <string name="ogs_chat_close">チャットを閉じる</string>
     <string name="ogs_chat_send">送信</string>
     <string name="ogs_chat_empty">まだメッセージはありません</string>
     <string name="ogs_chat_move">%1$d手目</string>

@@ -23,10 +23,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +72,8 @@ fun OgsChatPanel(
     onToggleExpand: (() -> Unit)? = null,
     /** 入力欄に薄く出す説明 */
     hint: String = stringResource(R.string.ogs_chat_hint),
+    /** チャット欄を閉じる (終わった対局のチャット)。null なら閉じるボタンを出さない */
+    onClose: (() -> Unit)? = null,
 ) {
     // アプリのテーマは標準のモーションなので、チャット欄だけ Expressive の弾むモーションを使う
     val motion = MotionScheme.expressive()
@@ -101,6 +105,9 @@ fun OgsChatPanel(
                             ),
                         )
                     }
+                }
+                if (onClose != null) IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd)) {
+                    Icon(Icons.Default.Close, stringResource(R.string.ogs_chat_close))
                 }
             }
             // 幅が狭いとき (正方形の画面の右の列など) は送信ボタンを小さくして、入力欄の幅を残す

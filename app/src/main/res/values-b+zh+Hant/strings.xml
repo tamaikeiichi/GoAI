@@ -172,6 +172,8 @@
     <string name="ogs_chat_hint">傳訊息給對手</string>
     <string name="ogs_chat_hint_spectator">對局者看不到</string>
     <string name="ogs_chat_hint_login">登入後可發言</string>
+    <string name="ogs_chat_hint_finished">對局者和觀戰者都看得到</string>
+    <string name="ogs_chat_close">關閉聊天</string>
     <string name="ogs_chat_send">傳送</string>
     <string name="ogs_chat_empty">還沒有訊息</string>
     <string name="ogs_chat_move">第%1$d手</string>

@@ -19,7 +19,7 @@ enum class OgsPhase { PLAY, STONE_REMOVAL, FINISHED;
     }
 }
 
-/** OGS の対局のチャットの1行 (対局者どうしの main チャンネル) */
+/** OGS の対局のチャットの1行 (対局者どうしの main・観戦者の spectator など) */
 data class OgsChatLine(
     val id: String,
     val playerId: Long,
@@ -27,6 +27,8 @@ data class OgsChatLine(
     val body: String,
     /** 書いたときの手数 (分からなければ null) */
     val moveNumber: Int?,
+    /** 書いた時刻 [秒] (分からなければ 0) */
+    val date: Long = 0L,
 ) {
     companion object {
         /** game/<id>/chat の line を読む。文字でない本文 (解析の図など) は出さないので null */
@@ -36,7 +38,7 @@ data class OgsChatLine(
             val playerId = line.optLong("player_id", 0L)
             val moveNumber = line.optInt("move_number", -1).takeIf { it >= 0 }
             val id = line.optString("chat_id", "").ifEmpty { "$playerId:${line.optLong("date", 0L)}:$body" }
-            return OgsChatLine(id, playerId, line.optString("username", ""), body, moveNumber)
+            return OgsChatLine(id, playerId, line.optString("username", ""), body, moveNumber, line.optLong("date", 0L))
         }
     }
 }

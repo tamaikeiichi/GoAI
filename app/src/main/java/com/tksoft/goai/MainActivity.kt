@@ -315,7 +315,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     }
     // ほかのアプリから戻ったときも
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { ScreenChanges.changed() }
-    LaunchedEffect(vm.ogsGame == null) { if (vm.ogsGame == null) chatExpanded = false }
+    LaunchedEffect(vm.ogsChatGame == null) { if (vm.ogsChatGame == null) chatExpanded = false }
     // 下部バーの高さ (隠しても盤の大きさを変えないため、出ていたときの高さを覚えておく)
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
     val barDensity = LocalDensity.current
@@ -340,7 +340,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     // landscape では形勢グラフとボタンを下部バーではなく右の列の下に置き、盤を画面の高さいっぱいに大きくする
     val sidePanel = layout == ScreenLayout.LANDSCAPE && !showMaximized
     // 下部バーを使うレイアウトで、チャット欄を大きくしているあいだは下部バーを隠す
-    val hideBottomBar = chatExpanded && vm.ogsGame != null && !sidePanel && !showMaximized
+    val hideBottomBar = chatExpanded && vm.ogsChatGame != null && !sidePanel && !showMaximized
     // 観戦中に左端からスワイプ (戻る) したら、観戦をやめて観戦の一覧に戻る。
     // 最大化やメニューの戻るは後に置いてあるので、そちらが先に効く
     // 観戦していた対局が終わったり観戦をやめたりした後も、その棋譜を出しているあいだは一覧に戻れる
@@ -523,8 +523,9 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             }
                             // 正方形に近い画面では、OGS の対局中は両対局者の間 (読み筋カードの所) にチャット欄を置く。
                             // 横長の画面では、OGS の対局中は読み筋カードを出さないので、その高さを下のチャット欄に回す
-                            if (sidePanel && vm.ogsGame != null) Spacer(Modifier.height(8.dp))
-                            else if (!sidePanel && vm.ogsGame != null) {
+                            // 終わった対局のチャットも、対局中と同じ所に置く
+                            if (sidePanel && vm.ogsChatGame != null) Spacer(Modifier.height(8.dp))
+                            else if (!sidePanel && vm.ogsChatGame != null) {
                                 OgsChat(vm, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), chatExpanded, toggleChat)
                             } else Column(
                                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -533,7 +534,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                                 PvReplayNote(vm)
                             }
                             // 横長の画面では、OGS の対局中は形勢グラフの上、下側の対局者の名前の右にチャット欄を置く
-                            if (sidePanel && vm.ogsGame != null) {
+                            if (sidePanel && vm.ogsChatGame != null) {
                                 // 背の低い画面でも、残りの高さいっぱいに伸び縮みする (下のボタンを押し出さない)
                                 Row(
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -589,7 +590,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             onBoardBounds = { boardBounds = it }, onEditName = { editingName = it },
                         )
                     }
-                    if (vm.ogsGame != null) {
+                    if (vm.ogsChatGame != null) {
                         // OGS の対局中は、読み筋カードの代わりに盤の下の残りの高さいっぱいにチャット欄を置く
                         // 大きくしたときは、隠した下部バーの所まで伸ばす
                         val target = (screenHeight - innerPadding.calculateBottomPadding() - boardAreaHeight - 16.dp)
@@ -1813,20 +1814,26 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
     )
 }
 
-/** OGS の対局中のチャット欄。対局していなければ何も出さない */
+/**
+ * OGS の対局中のチャット欄。終わった対局の棋譜を出しているあいだも出す (閉じるボタンで閉じられる)。
+ * 対局していなければ何も出さない
+ */
 @Composable
 private fun OgsChat(vm: GameViewModel, modifier: Modifier, expanded: Boolean = false, onToggleExpand: (() -> Unit)? = null) {
-    val g = vm.ogsGame ?: return
+    val g = vm.ogsChatGame ?: return
+    val finished = vm.ogsGame == null
     OgsChatPanel(
         lines = g.chat,
         myId = vm.ogsUser?.id,
-        canSend = vm.ogsCanChat && g.phase != OgsPhase.FINISHED && vm.ogsConnected,
+        canSend = vm.ogsCanChat && vm.ogsConnected,
         onSend = vm::sendOgsChat,
         modifier = modifier,
         expanded = expanded,
         onToggleExpand = onToggleExpand,
+        onClose = if (finished) vm::closeOgsFinishedChat else null,
         hint = stringResource(
             when {
+                finished -> if (vm.ogsUser != null) R.string.ogs_chat_hint_finished else R.string.ogs_chat_hint_login
                 !g.watching -> R.string.ogs_chat_hint
                 vm.ogsUser != null -> R.string.ogs_chat_hint_spectator
                 else -> R.string.ogs_chat_hint_login
