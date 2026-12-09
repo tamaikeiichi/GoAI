@@ -193,4 +193,10 @@
     <string name="ogs_bot_waiting">Waiting for %1$s to accept…</string>
     <string name="ogs_bot_no_reply">%1$s did not accept the game</string>
     <string name="ogs_bot_challenge_failed">Could not send the challenge: %1$s</string>
+    <string name="ogs_profile">OGS profile</string>
+    <string name="ogs_profile_all">All</string>
+    <string name="ogs_profile_empty">No rated games yet</string>
+    <string name="ogs_profile_games">Games</string>
+    <string name="ogs_profile_wins">Won</string>
+    <string name="ogs_profile_losses">Lost</string>
 </resources>

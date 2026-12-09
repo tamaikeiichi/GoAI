@@ -193,4 +193,10 @@
     <string name="ogs_bot_waiting">%1$s 이(가) 수락하기를 기다리는 중…</string>
     <string name="ogs_bot_no_reply">%1$s 이(가) 대국을 수락하지 않았습니다</string>
     <string name="ogs_bot_challenge_failed">도전장을 보내지 못했습니다: %1$s</string>
+    <string name="ogs_profile">OGS 프로필</string>
+    <string name="ogs_profile_all">전체</string>
+    <string name="ogs_profile_empty">아직 레이팅 대국이 없습니다</string>
+    <string name="ogs_profile_games">대국</string>
+    <string name="ogs_profile_wins">승</string>
+    <string name="ogs_profile_losses">패</string>
 </resources>

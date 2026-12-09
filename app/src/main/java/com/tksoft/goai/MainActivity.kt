@@ -104,6 +104,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -298,7 +299,6 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
-    var showOgsGames by rememberSaveable { mutableStateOf(false) }
     var showOgsWatch by rememberSaveable { mutableStateOf(false) }
     // メニューを開いたら OGS にログインしているかを確かめる (「OGS の棋譜」を出すため)
     LaunchedEffect(showMenu) { if (showMenu) vm.refreshOgsUser() }
@@ -310,7 +310,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     // OGS の対局中にチャット欄をタップすると、下部バーを隠してチャット欄を大きくする (もう一度タップで戻す)
     var chatExpanded by rememberSaveable { mutableStateOf(false) }
     // 画面 (ダイアログ・最大化など) が変わったら、入りきらない文字をまた流す
-    LaunchedEffect(showSettings, showHistory, showMenu, showOgsGames, showOgsWatch, editingName, showOgsSettings, maximized, chatExpanded) {
+    LaunchedEffect(showSettings, showHistory, showMenu, vm.ogsShowProfile, showOgsWatch, editingName, showOgsSettings, maximized, chatExpanded) {
         ScreenChanges.changed()
     }
     // ほかのアプリから戻ったときも
@@ -664,6 +664,11 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                         showOgsWatch = true
                     }
                 }
+                // OGS の自分のレーティングの移り変わりと過去の棋譜 (ログインしていなければログイン画面)
+                MenuItem(Icons.Outlined.AccountCircle, text = { Text(stringResource(R.string.ogs_profile)) }) {
+                    showMenu = false
+                    vm.onOgsProfile()
+                }
                 MenuItem(Icons.Outlined.Settings, text = { Text(stringResource(R.string.menu_settings)) }) {
                     showMenu = false
                     showSettings = true
@@ -759,13 +764,6 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(Icons.Outlined.History, text = { Text(stringResource(R.string.menu_history)) }, enabled = free) {
                     showMenu = false
                     showHistory = true
-                }
-                // OGS にログインしているときだけ、OGS の自分の棋譜の一覧を出せる
-                if (vm.ogsUser != null) {
-                    MenuItem(Icons.Outlined.CloudDownload, text = { Text(stringResource(R.string.menu_ogs_games)) }, enabled = free) {
-                        showMenu = false
-                        showOgsGames = true
-                    }
                 }
                 MenuItem(Icons.Outlined.Upload, text = { Text(stringResource(R.string.menu_export_all_history)) }, enabled = free) {
                     val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
@@ -895,9 +893,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
         )
     }
 
-    if (showOgsGames) {
-        OgsGamesDialog(vm, onDismiss = { showOgsGames = false })
-    }
+    // OGS のプロフィール (レーティングの移り変わりと過去の棋譜)
+    if (vm.ogsShowProfile) OgsProfileDialog(vm, onDismiss = vm::dismissOgsProfile)
 
     if (showOgsWatch) {
         OgsWatchDialog(vm, onDismiss = { showOgsWatch = false })
@@ -1177,112 +1174,6 @@ private fun HistoryDialog(onDismiss: () -> Unit, onOpen: (String, KifuRecord) ->
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-                }
-            }
-        }
-    }
-}
-
-/** OGS の自分の終わった対局の一覧。選ぶと読み込んで開き、過去の棋譜にも加わる */
-@Composable
-private fun OgsGamesDialog(vm: GameViewModel, onDismiss: () -> Unit) {
-    val games = remember { mutableStateListOf<OgsGameSummary>() }
-    var page by remember { mutableIntStateOf(0) }
-    var hasNext by remember { mutableStateOf(true) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val coroutineScope = rememberCoroutineScope()
-    fun loadMore() {
-        if (loading || !hasNext) return
-        loading = true
-        error = null
-        coroutineScope.launch {
-            try {
-                val (list, next) = vm.fetchOgsGames(page + 1)
-                games.addAll(list.filter { g -> games.none { it.id == g.id } })
-                page++
-                hasNext = next
-            } catch (e: Exception) {
-                error = e.message ?: e.toString()
-            } finally {
-                loading = false
-            }
-        }
-    }
-    LaunchedEffect(Unit) { loadMore() }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.menu_ogs_games), style = MaterialTheme.typography.titleLarge)
-                if (games.isEmpty() && !loading) {
-                    Text(
-                        error?.let { stringResource(R.string.ogs_network_error, it) } ?: stringResource(R.string.ogs_games_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                    )
-                }
-                LazyColumn(
-                    // 背の低い画面 (横にしたスマホなど) では、題名を残して残りの高さに収める
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(games, key = { it.id }) { g ->
-                        Surface(
-                            // このアプリで扱えない大きさの盤は開けない
-                            enabled = g.loadable && !vm.ogsKifuLoading,
-                            onClick = { vm.openOgsGame(g.id, onDone = onDismiss) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .alpha(if (g.loadable) 1f else 0.38f)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Row(modifier = Modifier.fillMaxWidth()) {
-                                    for (stone in listOf(Stone.BLACK, Stone.WHITE)) {
-                                        Row(Modifier.weight(0.5f), verticalAlignment = Alignment.CenterVertically) {
-                                            StoneIcon(stone, Modifier.size(14.dp))
-                                            Text(
-                                                " " + (if (stone == Stone.BLACK) g.blackName else g.whiteName),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                                    Text(g.endedDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (g.size > 0) {
-                                        Text(
-                                            stringResource(R.string.ogs_games_size, g.size),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (g.result.isNotEmpty()) {
-                                        Text(resultText(g.result), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                            when {
-                                loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                                hasNext && games.isNotEmpty() -> TextButton(onClick = { loadMore() }) { Text(stringResource(R.string.ogs_games_more)) }
-                            }
-                        }
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    if (vm.ogsKifuLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
                 }
             }
@@ -2326,7 +2217,7 @@ private fun playerName(name: String, stone: Stone): String {
 private fun colorName(s: Stone) = stringResource(if (s == Stone.BLACK) R.string.black else R.string.white)
 
 @Composable
-private fun resultText(code: String): String {
+internal fun resultText(code: String): String {
     // "B+3.5", "W+R", "0" (持碁)
     if (code == "0") return stringResource(R.string.result_draw)
     val winner = if (code.startsWith("B")) colorName(Stone.BLACK) else colorName(Stone.WHITE)

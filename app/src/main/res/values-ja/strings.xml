@@ -193,4 +193,10 @@
     <string name="ogs_bot_waiting">%1$s が受けるのを待っています…</string>
     <string name="ogs_bot_no_reply">%1$s が対局を受けませんでした</string>
     <string name="ogs_bot_challenge_failed">挑戦状を送れませんでした: %1$s</string>
+    <string name="ogs_profile">OGS のプロフィール</string>
+    <string name="ogs_profile_all">すべて</string>
+    <string name="ogs_profile_empty">レーティングの付いた対局がまだありません</string>
+    <string name="ogs_profile_games">対局</string>
+    <string name="ogs_profile_wins">勝ち</string>
+    <string name="ogs_profile_losses">負け</string>
 </resources>

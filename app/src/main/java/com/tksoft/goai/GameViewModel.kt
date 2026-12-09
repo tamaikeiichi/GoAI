@@ -139,6 +139,8 @@ private const val BOT_REPLY_TIMEOUT_MS = 30_000L
 private const val PREF_OGS_ACTIVE_GAME = "ogs_active_game"
 private const val PREF_OGS_WATCH_SIZES = "ogs_watch_sizes"
 private const val PREF_OGS_WATCH_SORT = "ogs_watch_sort"
+private const val PREF_OGS_PROFILE_SIZES = "ogs_profile_sizes"
+private const val PREF_OGS_PROFILE_SPAN = "ogs_profile_span"
 
 class GameViewModel(application: Application) : AndroidViewModel(application), OgsClient.Listener {
     // 盤の大きさによって使うネットが違うので、ネットを変えるときはエンジンを作り直す
@@ -280,12 +282,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         }
         viewModelScope.launch { configureEngine() }
         resumeOgsGameOnStart()
-        // ほかの棋譜に替えたら、終わった対局のチャットを切る
-        viewModelScope.launch {
-            snapshotFlow { currentNode.root }.collect { root ->
-                ogsFinishedGame?.let { if (it.root !== root) closeOgsFinishedChat() }
-            }
-        }
     }
 
     /** model のネットでエンジンを動かす。違うネットで動いていれば起動し直す */
@@ -1206,7 +1202,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                 ogsChecking = false
             }
             ogsUser = user
-            if (user == null) { ogsShowLogin = true; return@launch }
+            if (user == null) {
+                ogsLoginForBots = false
+                ogsLoginForProfile = false
+                ogsShowLogin = true
+                return@launch
+            }
             // アプリが終わって切れた対局が続いていれば、相手を探さずにその対局につなぎ直す。
             // 続いているか確かめられなければ、新しい対局を始めてしまわないよう探さない
             when (val r = checkSavedOgsGame(user)) {
@@ -1262,15 +1263,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             if (!ogsShowLogin) return@launch
             ogsUser = user
             ogsShowLogin = false
-            if (ogsLoginForBots) {
-                ogsLoginForBots = false
-                ogsShowBots = true
-            } else startOgsSearch()
+            when {
+                ogsLoginForBots -> {
+                    ogsLoginForBots = false
+                    ogsShowBots = true
+                }
+                ogsLoginForProfile -> {
+                    ogsLoginForProfile = false
+                    ogsShowProfile = true
+                }
+                else -> startOgsSearch()
+            }
         }
     }
 
     fun dismissOgsLogin() {
         ogsShowLogin = false
+        ogsLoginForBots = false
+        ogsLoginForProfile = false
     }
 
     /** OGS からログアウトする (WebView のセッションを消す) */
@@ -1286,6 +1296,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         val user = ogsUser ?: ogs.fetchUser()?.also { ogsUser = it } ?: return emptyList<OgsGameSummary>() to false
         return ogs.fetchFinishedGames(user.id, page)
     }
+
+    /** OGS の対局1つを、棋譜の一覧の1行の形で読む。通信できなければ IOException */
+    suspend fun fetchOgsGame(gameId: Long): OgsGameSummary? = ogs.fetchGameSummary(gameId)
 
     /** OGS の棋譜を読み込んで開く読み込み中 */
     var ogsKifuLoading by mutableStateOf(false)
@@ -1435,6 +1448,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             ogsUser = user
             if (user == null) {
                 ogsLoginForBots = true
+                ogsLoginForProfile = false
                 ogsShowLogin = true
             } else ogsShowBots = true
         }
@@ -1442,6 +1456,59 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
 
     fun dismissOgsBots() {
         ogsShowBots = false
+    }
+
+    /** OGS のプロフィール (レーティングの移り変わり) を出す */
+    var ogsShowProfile by mutableStateOf(false)
+        private set
+    /** ログインしたら、相手探しではなくプロフィールを出す */
+    private var ogsLoginForProfile = false
+
+    /** メニューの「OGS のプロフィール」: ログインしていなければログイン画面、していればプロフィール */
+    fun onOgsProfile() {
+        if (ogsChecking) return
+        viewModelScope.launch {
+            ogsChecking = true
+            val user = try {
+                ogs.fetchUser()
+            } catch (e: Exception) {
+                message = str(R.string.ogs_network_error, e.message ?: e.toString())
+                return@launch
+            } finally {
+                ogsChecking = false
+            }
+            ogsUser = user
+            if (user == null) {
+                ogsLoginForBots = false
+                ogsLoginForProfile = true
+                ogsShowLogin = true
+            } else ogsShowProfile = true
+        }
+    }
+
+    fun dismissOgsProfile() {
+        ogsShowProfile = false
+    }
+
+    /** プロフィールのグラフに出す盤の大きさ (9・13・19 から1つ以上。閉じても、アプリを起動し直しても覚えておく) */
+    var ogsProfileSizes: Set<Int>
+        get() = prefs.getString(PREF_OGS_PROFILE_SIZES, null)
+            ?.split(',')?.mapNotNull { it.toIntOrNull() }?.filter { it in OgsMatchPrefs.SIZES }?.toSet()
+            ?.takeIf { it.isNotEmpty() } ?: OgsMatchPrefs.SIZES.toSet()
+        set(value) = prefs.edit().putString(PREF_OGS_PROFILE_SIZES, value.sorted().joinToString(",")).apply()
+
+    /**
+     * プロフィールのグラフに出す期間の長さ [秒] (ピンチで変えた長さを覚えておき、次に開いたときは最新の対局からこの長さを出す)。
+     * はじめは1年
+     */
+    var ogsProfileSpan: Double
+        get() = prefs.getFloat(PREF_OGS_PROFILE_SPAN, 0f).toDouble().takeIf { it > 0 } ?: (365.0 * 86_400)
+        set(value) = prefs.edit().putFloat(PREF_OGS_PROFILE_SPAN, value.toFloat()).apply()
+
+    /** ログイン中の利用者のレーティングの移り変わり (古い順)。size が 0 ならすべての盤。通信できなければ IOException */
+    suspend fun fetchOgsRatingHistory(size: Int): List<OgsRatingPoint> {
+        val user = ogsUser ?: return emptyList()
+        return ogs.fetchRatingHistory(user.id, size)
     }
 
     /**
@@ -1693,6 +1760,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
      */
     var ogsFinishedGame by mutableStateOf<OgsGame?>(null)
         private set
+
+    // ほかの棋譜に替えたら、終わった対局のチャットを切る
+    // (ogsFinishedGame を作った後でないと読めないので、ここに置く)
+    init {
+        viewModelScope.launch {
+            snapshotFlow { currentNode.root }.collect { root ->
+                ogsFinishedGame?.let { if (it.root !== root) closeOgsFinishedChat() }
+            }
+        }
+    }
 
     /** チャット欄に出す対局 (対局中・観戦中の対局か、終わった対局の棋譜を出しているあいだはその対局) */
     val ogsChatGame: OgsGame?

@@ -193,4 +193,10 @@
     <string name="ogs_bot_waiting">正在等待 %1$s 接受…</string>
     <string name="ogs_bot_no_reply">%1$s 沒有接受對局</string>
     <string name="ogs_bot_challenge_failed">無法傳送挑戰：%1$s</string>
+    <string name="ogs_profile">OGS 個人資料</string>
+    <string name="ogs_profile_all">全部</string>
+    <string name="ogs_profile_empty">還沒有計入等級分的對局</string>
+    <string name="ogs_profile_games">對局</string>
+    <string name="ogs_profile_wins">勝</string>
+    <string name="ogs_profile_losses">負</string>
 </resources>

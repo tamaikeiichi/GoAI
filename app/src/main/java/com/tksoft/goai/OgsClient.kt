@@ -1,5 +1,7 @@
 package com.tksoft.goai
 
+import kotlin.math.exp
+import kotlin.math.ln
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -149,6 +151,52 @@ data class OgsLiveGame(
 }
 
 data class OgsUser(val id: Long, val username: String, val ranking: Double, val rating: Double = Double.NaN)
+
+/** レーティングの付いた対局1局の後のレーティング (OGS の v5-rating-history の1行) */
+data class OgsRatingPoint(
+    /** 対局が終わった時刻 [秒] */
+    val ended: Long,
+    val gameId: Long,
+    /** この対局の後のレーティングと、その幅 (deviation) */
+    val rating: Double,
+    val deviation: Double,
+    /** 勝ったか */
+    val won: Boolean,
+    val opponentRating: Double,
+) {
+    companion object {
+        /** OGS の棋力 (30 が初段)。OGS のサイトと同じ式 */
+        fun rankingOf(rating: Double): Double = ln(rating / 525.0) * 23.15
+
+        /** 棋力 → レーティング (rankingOf の逆) */
+        fun ratingOf(ranking: Double): Double = 525.0 * exp(ranking / 23.15)
+
+        /**
+         * v5-rating-history のタブ区切りの表を読む (1行目は見出し、新しい順)。無効にされた対局は除き、古い順にして返す
+         */
+        fun parseHistory(tsv: String): List<OgsRatingPoint> {
+            val lines = tsv.lines().filter { it.isNotBlank() }
+            if (lines.isEmpty()) return emptyList()
+            val head = lines.first().split('\t')
+            fun col(name: String) = head.indexOf(name)
+            val ended = col("ended"); val game = col("game_id"); val rating = col("rating"); val dev = col("deviation")
+            val outcome = col("outcome"); val opp = col("opponent_rating"); val annulled = col("annulled")
+            if (ended < 0 || rating < 0) return emptyList()
+            return lines.drop(1).mapNotNull { line ->
+                val f = line.split('\t')
+                if (annulled >= 0 && f.getOrNull(annulled) == "1") return@mapNotNull null
+                OgsRatingPoint(
+                    ended = f.getOrNull(ended)?.toLongOrNull() ?: return@mapNotNull null,
+                    gameId = f.getOrNull(game)?.toLongOrNull() ?: 0L,
+                    rating = f.getOrNull(rating)?.toDoubleOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null,
+                    deviation = f.getOrNull(dev)?.toDoubleOrNull() ?: 0.0,
+                    won = f.getOrNull(outcome) == "1",
+                    opponentRating = f.getOrNull(opp)?.toDoubleOrNull() ?: Double.NaN,
+                )
+            }.sortedBy { it.ended }
+        }
+    }
+}
 
 /** 自動マッチングの速さ (OGS の speed)。通信対局 (correspondence) はこのアプリでは扱わない */
 enum class OgsSpeed(val api: String) { BLITZ("blitz"), RAPID("rapid"), LIVE("live") }
@@ -389,6 +437,26 @@ class OgsClient(
         val results = o.optJSONArray("results") ?: JSONArray()
         val games = (0 until results.length()).mapNotNull { i -> OgsGameSummary.from(results.getJSONObject(i)) }
         games to (!o.isNull("next") && o.optString("next").isNotEmpty())
+    }
+
+    /** 1つの対局の一覧の1行ぶん (棋譜の一覧と同じ形)。通信できなければ IOException */
+    suspend fun fetchGameSummary(gameId: Long): OgsGameSummary? = withContext(Dispatchers.IO) {
+        val cookies = runCatching { CookieManager.getInstance().getCookie(OGS_HOST) }.getOrNull()
+        OgsGameSummary.from(fetchJson("$OGS_HOST/api/v1/games/$gameId", cookies))
+    }
+
+    /**
+     * playerId のレーティングの移り変わり (古い順)。size が 0 ならすべての盤、9・13・19 ならその盤の対局だけ。
+     * 通信できなければ IOException
+     */
+    suspend fun fetchRatingHistory(playerId: Long, size: Int): List<OgsRatingPoint> = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$OGS_HOST/termination-api/player/$playerId/v5-rating-history?speed=overall&size=$size")
+            .build()
+        restHttp.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            OgsRatingPoint.parseHistory(r.body?.string() ?: throw IOException("empty response"))
+        }
     }
 
     /** 対局の棋譜 (SGF) を読む。通信できなければ IOException */
