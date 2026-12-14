@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -124,6 +126,40 @@ fun PvInfoCard(
     }
 }
 
+/** 画面が変わった回数。変わるたびに、入りきらない文字をまた流す ([MarqueeText]) */
+object ScreenChanges {
+    var count by mutableIntStateOf(0)
+        private set
+
+    fun changed() { count++ }
+}
+
+/** 入りきらない文字を流す回数 */
+private const val MARQUEE_ITERATIONS = 2
+
+/**
+ * 1行の文字。入りきらなければ横に流す (2回流したら止め、画面が変わればまた2回流す)。
+ * marquee が false なら流さない (幅を測るときなど)
+ */
+@Composable
+fun MarqueeText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    marquee: Boolean = true,
+) {
+    key(ScreenChanges.count) {
+        Text(
+            text,
+            modifier = if (marquee) modifier.basicMarquee(iterations = MARQUEE_ITERATIONS) else modifier,
+            style = style,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
 /** 対局者の表示 (ShogiGUI の PlayerInfoContent)。持ち駒の代わりにアゲハマを出す */
 @Composable
 fun PlayerStatusSection(
@@ -159,12 +195,13 @@ fun PlayerStatusSection(
         ) {
             StoneIcon(stone, Modifier.size(18.dp))
             if (flag != null) Text(flag, style = MaterialTheme.typography.bodyMedium)
-            Text(
+            // 長い名前は流す (考え中の表示は押し出さない)
+            MarqueeText(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
                 // 手番は太さではなく、手番でない側を薄くして示す (太さを変えると名前の幅が変わってずれるため)
                 color = if (dimmed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.Unspecified,
-                maxLines = 1
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (thinking != null) {
                 Box(Modifier.size(THINKING_INDICATOR_SIZE), contentAlignment = Alignment.Center) {

@@ -57,6 +57,13 @@
     <string name="ogs_watch">OGS 观战</string>
     <string name="ogs_stop_watching">停止观战</string>
     <string name="ogs_watch_empty">现在没有可以观战的对局</string>
+    <string name="ogs_watch_sort_moves">手数</string>
+    <string name="ogs_watch_sort_rating">等级分</string>
+    <string name="ogs_watch_sort_off">不排序</string>
+    <string name="ogs_watch_sort_ascending">手数少的在前</string>
+    <string name="ogs_watch_sort_descending">手数多的在前</string>
+    <string name="ogs_watch_sort_rating_descending">等级分高的在前</string>
+    <string name="ogs_watch_sort_rating_ascending">等级分低的在前</string>
     <string name="ogs_watch_moves">第%1$d手</string>
     <string name="ogs_watch_handicap">让%1$d子</string>
     <string name="ogs_watch_ranked">升降级对局</string>
@@ -163,6 +170,10 @@
     <string name="ogs_reconnecting">正在重新连接 OGS…</string>
     <string name="ogs_move_not_delivered">这一手没有送达 OGS，请重新落子。</string>
     <string name="ogs_chat_hint">给对手发消息</string>
+    <string name="ogs_chat_hint_spectator">对局者看不到</string>
+    <string name="ogs_chat_hint_login">登录后可发言</string>
+    <string name="ogs_chat_hint_finished">对局者和观战者都能看到</string>
+    <string name="ogs_chat_close">关闭聊天</string>
     <string name="ogs_chat_send">发送</string>
     <string name="ogs_chat_empty">还没有消息</string>
     <string name="ogs_chat_move">第%1$d手</string>
@@ -182,6 +193,12 @@
     <string name="ogs_bot_waiting">正在等待 %1$s 接受…</string>
     <string name="ogs_bot_no_reply">%1$s 没有接受对局</string>
     <string name="ogs_bot_challenge_failed">无法发送挑战：%1$s</string>
+    <string name="ogs_profile">OGS 个人资料</string>
+    <string name="ogs_profile_all">全部</string>
+    <string name="ogs_profile_empty">还没有计入等级分的对局</string>
+    <string name="ogs_profile_games">对局</string>
+    <string name="ogs_profile_wins">胜</string>
+    <string name="ogs_profile_losses">负</string>
     <string name="ogs_review">在 OGS 复盘</string>
     <string name="ogs_review_banner">复盘中</string>
     <string name="ogs_review_controller">%1$s 正在操作</string>

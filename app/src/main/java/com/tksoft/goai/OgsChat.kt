@@ -23,10 +23,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -68,8 +70,10 @@ fun OgsChatPanel(
     expanded: Boolean = false,
     /** 吹き出しの所をタップしたとき (大きくする・元に戻す)。null ならタップしても何もしない */
     onToggleExpand: (() -> Unit)? = null,
-    /** 入力欄に薄く出す言葉 (null なら「相手にメッセージ」) */
-    hint: String? = null,
+    /** 入力欄に薄く出す説明 */
+    hint: String = stringResource(R.string.ogs_chat_hint),
+    /** チャット欄を閉じる (終わった対局のチャット)。null なら閉じるボタンを出さない */
+    onClose: (() -> Unit)? = null,
 ) {
     // アプリのテーマは標準のモーションなので、チャット欄だけ Expressive の弾むモーションを使う
     val motion = MotionScheme.expressive()
@@ -102,10 +106,13 @@ fun OgsChatPanel(
                         )
                     }
                 }
+                if (onClose != null) IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd)) {
+                    Icon(Icons.Default.Close, stringResource(R.string.ogs_chat_close))
+                }
             }
             // 幅が狭いとき (正方形の画面の右の列など) は送信ボタンを小さくして、入力欄の幅を残す
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                ChatInput(canSend, motion, compact = maxWidth < COMPACT_WIDTH, hint = hint ?: stringResource(R.string.ogs_chat_hint), onSend = onSend)
+                ChatInput(canSend, hint, motion, compact = maxWidth < COMPACT_WIDTH, onSend = onSend)
             }
         }
     }
@@ -234,7 +241,7 @@ private fun Avatar(name: String) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChatInput(canSend: Boolean, motion: MotionScheme, compact: Boolean, hint: String, onSend: (String) -> Boolean) {
+private fun ChatInput(canSend: Boolean, hint: String, motion: MotionScheme, compact: Boolean, onSend: (String) -> Boolean) {
     val height = if (compact) INPUT_HEIGHT_COMPACT else INPUT_HEIGHT
     var text by rememberSaveable { mutableStateOf("") }
     val ready = canSend && text.isNotBlank()
@@ -263,12 +270,8 @@ private fun ChatInput(canSend: Boolean, motion: MotionScheme, compact: Boolean, 
                         Modifier.heightIn(min = height).padding(horizontal = if (compact) 14.dp else 20.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (text.isEmpty()) Text(
-                            hint,
-                            style = textStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        // 画面が狭くて入りきらなければ流す
+                        if (text.isEmpty()) MarqueeText(hint, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         inner()
                     }
                 },

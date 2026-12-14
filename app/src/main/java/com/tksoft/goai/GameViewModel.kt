@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -136,6 +137,10 @@ private const val OGS_MOVE_ECHO_WAIT_MS = 3_000L
 private const val BOT_REPLY_TIMEOUT_MS = 30_000L
 
 private const val PREF_OGS_ACTIVE_GAME = "ogs_active_game"
+private const val PREF_OGS_WATCH_SIZES = "ogs_watch_sizes"
+private const val PREF_OGS_WATCH_SORT = "ogs_watch_sort"
+private const val PREF_OGS_PROFILE_SIZES = "ogs_profile_sizes"
+private const val PREF_OGS_PROFILE_SPAN = "ogs_profile_span"
 /** レビューを始めるとき、対局の情報を待つ時間 */
 private const val OGS_REVIEW_WAIT_MS = 15_000L
 
@@ -1199,7 +1204,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                 ogsChecking = false
             }
             ogsUser = user
-            if (user == null) { ogsShowLogin = true; return@launch }
+            if (user == null) {
+                ogsLoginForBots = false
+                ogsLoginForProfile = false
+                ogsShowLogin = true
+                return@launch
+            }
             // アプリが終わって切れた対局が続いていれば、相手を探さずにその対局につなぎ直す。
             // 続いているか確かめられなければ、新しい対局を始めてしまわないよう探さない
             when (val r = checkSavedOgsGame(user)) {
@@ -1255,19 +1265,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             if (!ogsShowLogin) return@launch
             ogsUser = user
             ogsShowLogin = false
-            if (ogsLoginForReview != null) {
-                val gameId = ogsLoginForReview!!
-                ogsLoginForReview = null
-                startOgsReview(gameId)
-            } else if (ogsLoginForBots) {
-                ogsLoginForBots = false
-                ogsShowBots = true
-            } else startOgsSearch()
+            when {
+                ogsLoginForReview != null -> {
+                    val gameId = ogsLoginForReview!!
+                    ogsLoginForReview = null
+                    startOgsReview(gameId)
+                }
+                ogsLoginForBots -> {
+                    ogsLoginForBots = false
+                    ogsShowBots = true
+                }
+                ogsLoginForProfile -> {
+                    ogsLoginForProfile = false
+                    ogsShowProfile = true
+                }
+                else -> startOgsSearch()
+            }
         }
     }
 
     fun dismissOgsLogin() {
         ogsShowLogin = false
+        ogsLoginForBots = false
+        ogsLoginForProfile = false
         ogsLoginForReview = null
     }
 
@@ -1284,6 +1304,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         val user = ogsUser ?: ogs.fetchUser()?.also { ogsUser = it } ?: return emptyList<OgsGameSummary>() to false
         return ogs.fetchFinishedGames(user.id, page)
     }
+
+    /** OGS の対局1つを、棋譜の一覧の1行の形で読む。通信できなければ IOException */
+    suspend fun fetchOgsGame(gameId: Long): OgsGameSummary? = ogs.fetchGameSummary(gameId)
 
     /** OGS の棋譜を読み込んで開く読み込み中 */
     var ogsKifuLoading by mutableStateOf(false)
@@ -1433,6 +1456,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             ogsUser = user
             if (user == null) {
                 ogsLoginForBots = true
+                ogsLoginForProfile = false
                 ogsShowLogin = true
             } else ogsShowBots = true
         }
@@ -1440,6 +1464,59 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
 
     fun dismissOgsBots() {
         ogsShowBots = false
+    }
+
+    /** OGS のプロフィール (レーティングの移り変わり) を出す */
+    var ogsShowProfile by mutableStateOf(false)
+        private set
+    /** ログインしたら、相手探しではなくプロフィールを出す */
+    private var ogsLoginForProfile = false
+
+    /** メニューの「OGS のプロフィール」: ログインしていなければログイン画面、していればプロフィール */
+    fun onOgsProfile() {
+        if (ogsChecking) return
+        viewModelScope.launch {
+            ogsChecking = true
+            val user = try {
+                ogs.fetchUser()
+            } catch (e: Exception) {
+                message = str(R.string.ogs_network_error, e.message ?: e.toString())
+                return@launch
+            } finally {
+                ogsChecking = false
+            }
+            ogsUser = user
+            if (user == null) {
+                ogsLoginForBots = false
+                ogsLoginForProfile = true
+                ogsShowLogin = true
+            } else ogsShowProfile = true
+        }
+    }
+
+    fun dismissOgsProfile() {
+        ogsShowProfile = false
+    }
+
+    /** プロフィールのグラフに出す盤の大きさ (9・13・19 から1つ以上。閉じても、アプリを起動し直しても覚えておく) */
+    var ogsProfileSizes: Set<Int>
+        get() = prefs.getString(PREF_OGS_PROFILE_SIZES, null)
+            ?.split(',')?.mapNotNull { it.toIntOrNull() }?.filter { it in OgsMatchPrefs.SIZES }?.toSet()
+            ?.takeIf { it.isNotEmpty() } ?: OgsMatchPrefs.SIZES.toSet()
+        set(value) = prefs.edit().putString(PREF_OGS_PROFILE_SIZES, value.sorted().joinToString(",")).apply()
+
+    /**
+     * プロフィールのグラフに出す期間の長さ [秒] (ピンチで変えた長さを覚えておき、次に開いたときは最新の対局からこの長さを出す)。
+     * はじめは1年
+     */
+    var ogsProfileSpan: Double
+        get() = prefs.getFloat(PREF_OGS_PROFILE_SPAN, 0f).toDouble().takeIf { it > 0 } ?: (365.0 * 86_400)
+        set(value) = prefs.edit().putFloat(PREF_OGS_PROFILE_SPAN, value.toFloat()).apply()
+
+    /** ログイン中の利用者のレーティングの移り変わり (古い順)。size が 0 ならすべての盤。通信できなければ IOException */
+    suspend fun fetchOgsRatingHistory(size: Int): List<OgsRatingPoint> {
+        val user = ogsUser ?: return emptyList()
+        return ogs.fetchRatingHistory(user.id, size)
     }
 
     /**
@@ -1513,7 +1590,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
      * 無ければ接続を切ってよい
      */
     private fun ogsIdle(): Boolean =
-        !ogsSearching && ogsGame == null && ogsAvailableWatchers == 0 && ogsBotWaiting == null && !ogsWatchListOpen &&
+        !ogsSearching && ogsGame == null && ogsFinishedGame == null && ogsAvailableWatchers == 0 &&
+            ogsBotWaiting == null && !ogsWatchListOpen &&
             !ogsReviewBusy
 
     private fun disconnectOgsLater() {
@@ -1567,6 +1645,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         ogsPreviewIds.filter { it != g?.id }.forEach { sendGameConnect(it, chat = false) }
         if (g != null) sendGameConnect(g.id)
         else if (ogsSearching) ogsSearchUuid?.let { sendFindMatch(it) }
+        // 終わった対局のチャットも受け取り直す
+        ogsFinishedGame?.let { sendGameConnect(it.id) }
     }
 
     override fun onOgsEvent(command: String, data: Any?) {
@@ -1603,10 +1683,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                     ogsGame?.let { onOgsGameData(it, obj) }
                     return
                 }
+                // 終わった対局は、チャットだけを受け取る
+                ogsFinishedGame?.let { fg ->
+                    val prefix = "game/${fg.id}/"
+                    if (command.startsWith(prefix)) { onOgsChatEvent(fg, command.removePrefix(prefix), data); return }
+                }
                 val g = ogsGame ?: return
                 val prefix = "game/${g.id}/"
                 if (!command.startsWith(prefix)) return
-                when (command.removePrefix(prefix)) {
+                val event = command.removePrefix(prefix)
+                if (onOgsChatEvent(g, event, data)) return
+                when (event) {
                     "gamedata" -> (data as? JSONObject)?.let { onOgsGameData(g, it) }
                     "move" -> (data as? JSONObject)?.let { onOgsMove(g, it) }
                     "clock" -> (data as? JSONObject)?.let { onOgsClock(g, it) }
@@ -1630,13 +1717,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                         if (OgsPhase.of(obj.optString("phase")) == OgsPhase.FINISHED) sendGameConnect(g.id)
                     }
                     "reset" -> sendGameConnect(g.id)
-                    "chat" -> (data as? JSONObject)?.let { onOgsChat(g, it) }
-                    // サーバーがチャットを消したとき
-                    "reset-chats" -> g.chat.clear()
-                    "chat/remove" -> (data as? JSONObject)?.optJSONArray("chat_ids")?.let { ids ->
-                        val removed = (0 until ids.length()).map { ids.optString(it) }.toSet()
-                        g.chat.removeAll { it.id in removed }
-                    }
                     "error" -> {
                         message = str(R.string.ogs_error, data?.toString() ?: "")
                         // 送った手が断られたかもしれないので、サーバーの局面に戻す
@@ -1650,31 +1730,117 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         }
     }
 
+    /** 対局のチャットの知らせ (game/<id>/ の後ろが event)。チャットのものでなければ false */
+    private fun onOgsChatEvent(g: OgsGame, event: String, data: Any?): Boolean {
+        when (event) {
+            "chat" -> (data as? JSONObject)?.let { onOgsChat(g, it) }
+            // サーバーがチャットを送り直す (この後に全部の行が来る) か、消したとき
+            "reset-chats" -> g.chat.clear()
+            "chat/remove" -> (data as? JSONObject)?.optJSONArray("chat_ids")?.let { ids ->
+                val removed = (0 until ids.length()).map { ids.optString(it) }.toSet()
+                g.chat.removeAll { it.id in removed }
+            }
+            else -> return false
+        }
+        return true
+    }
+
     private fun onOgsChat(g: OgsGame, obj: JSONObject) {
-        // 対局者どうしの main だけを出す (観戦者のチャットは対局中の対局者には見せない)
+        // 対局者どうしの main を出す。観戦者のチャット (spectator) は、観戦中か終局後だけ出す
+        // (対局中の対局者には見せない。OGS のサイトと同じ)。対局中は相手に見せない malkovich も、終局後は出す
         val channel = obj.optString("channel", "main")
-        if (channel != "main") return
+        val finished = g.phase == OgsPhase.FINISHED
+        val show = when (channel) {
+            "main" -> true
+            "spectator" -> g.watching || finished
+            "malkovich" -> finished
+            else -> false
+        }
+        if (!show) return
         val line = OgsChatLine.parse(obj.optJSONObject("line") ?: obj) ?: return
         // つなぎ直したときに同じ行がもう一度来ても重ねない
         if (g.chat.any { it.id == line.id }) return
-        g.chat.add(line)
+        // 終局後に送り直された行 (それまで見えなかった観戦者の行など) も、書いた順に並べる
+        val at = if (line.date > 0) g.chat.indexOfFirst { it.date > line.date }.takeIf { it >= 0 } ?: g.chat.size else g.chat.size
+        g.chat.add(at, line)
     }
 
-    /** 対局のチャットに書く。サーバーから game/<id>/chat で返ってきたものを出すので、ここでは足さない */
+    /**
+     * 終わった後もチャットをつないでおく OGS の対局。OGS のサイトと同じく、終局後も対局者と観戦者が書ける。
+     * 盤はふだんの検討に戻っているので自由に石を置ける。ほかの棋譜に替えるか、チャット欄を閉じると切る
+     */
+    var ogsFinishedGame by mutableStateOf<OgsGame?>(null)
+        private set
+
+    // ほかの棋譜に替えたら、終わった対局のチャットを切る
+    // (ogsFinishedGame を作った後でないと読めないので、ここに置く)
+    init {
+        viewModelScope.launch {
+            snapshotFlow { currentNode.root }.collect { root ->
+                ogsFinishedGame?.let { if (it.root !== root) closeOgsFinishedChat() }
+            }
+        }
+    }
+
+    /** チャット欄に出す対局 (対局中・観戦中の対局か、終わった対局の棋譜を出しているあいだはその対局) */
+    val ogsChatGame: OgsGame?
+        get() = ogsGame ?: ogsFinishedGame?.takeIf { it.root != null && it.root === currentNode.root }
+
+    /** 終わった対局のチャットを閉じて、OGS から切る */
+    fun closeOgsFinishedChat() {
+        val g = ogsFinishedGame ?: return
+        ogsFinishedGame = null
+        ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
+        disconnectOgsLater()
+    }
+
+    /** 対局のチャットに書けるか (対局中は対局者か、ログインして観戦している人。終局後はログインしている人) */
+    val ogsCanChat: Boolean get() {
+        val g = ogsChatGame ?: return false
+        return if (g.watching || g.phase == OgsPhase.FINISHED) ogsUser != null else g.myColor != null
+    }
+
+    /**
+     * 対局のチャットに書く。観戦中は観戦者のチャット (spectator) に、終局後は誰でも main に書く (OGS のサイトと同じ)。
+     * サーバーから game/<id>/chat で返ってきたものを出すので、ここでは足さない
+     */
     fun sendOgsChat(text: String): Boolean {
-        val g = ogsGame ?: return false
+        val g = ogsChatGame ?: return false
         val body = text.trim()
-        if (body.isEmpty() || g.myColor == null) return false
+        if (body.isEmpty() || !ogsCanChat) return false
         if (!ogsConnected) { message = str(R.string.ogs_reconnecting); return false }
+        val type = if (g.watching && g.phase != OgsPhase.FINISHED) "spectator" else "main"
         ogs.send(
             "game/chat",
-            JSONObject().put("game_id", g.id).put("type", "main").put("move_number", g.moves.size).put("body", body)
+            JSONObject().put("game_id", g.id).put("type", type).put("move_number", g.moves.size).put("body", body)
         )
         return true
     }
 
+    /** 観戦の一覧で出す盤の大きさ (一覧を閉じても、アプリを起動し直しても覚えておく) */
+    var ogsWatchSizes: Set<Int>
+        get() = prefs.getString(PREF_OGS_WATCH_SIZES, null)
+            ?.split(',')?.mapNotNull { it.toIntOrNull() }?.filter { it in OgsMatchPrefs.SIZES }?.toSet()
+            ?.takeIf { it.isNotEmpty() } ?: OgsMatchPrefs.SIZES.toSet()
+        set(value) = prefs.edit().putString(PREF_OGS_WATCH_SIZES, value.sorted().joinToString(",")).apply()
+
+    /** 観戦の一覧の並べ替え (名前で覚えておく。空なら並べ替えない) */
+    var ogsWatchSort: String
+        get() = prefs.getString(PREF_OGS_WATCH_SORT, "") ?: ""
+        set(value) = prefs.edit().putString(PREF_OGS_WATCH_SORT, value).apply()
+
     /** 観戦中か (OGS の対局を見ているだけで、打たない) */
     val ogsWatching: Boolean get() = ogsGame?.watching == true
+
+    /** 最後に観戦した対局の棋譜の根 (観戦が終わった後も、戻るで観戦の一覧に戻れるようにするため) */
+    private var watchedRoot by mutableStateOf<GoNode?>(null)
+
+    /**
+     * 戻る (左端からのスワイプ) で観戦の一覧に戻れるか。観戦中か、観戦していた対局の棋譜を盤に出しているあいだ
+     * (対局が終わったり観戦をやめたりした後も)。ほかの棋譜に替えたら戻らない
+     */
+    val canReturnToWatchList: Boolean
+        get() = ogsWatching || watchedRoot?.let { it === currentNode.root } == true
 
     /**
      * 観戦の一覧は WebSocket で問い合わせるので、一覧を出しているあいだはつないでおく。
@@ -1766,6 +1932,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     fun stopWatchingOgs() {
         val g = ogsGame?.takeIf { it.watching } ?: return
         ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
+        watchedRoot = currentNode.root
         ogsGame = null
         ogsTickJob?.cancel()
         saveKifu()
@@ -2025,6 +2192,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
      * watching なら観戦 (打たない。起動し直したときのつなぎ直しもしない)
      */
     private fun startOgsGame(id: Long, resume: Boolean = false, watching: Boolean = false) {
+        closeOgsFinishedChat()
         if (ogsReview != null) endOgsReview()
         if (autoAnalyzing) stopAutoAnalysis()
         stopAnalysis()
@@ -2299,7 +2467,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             judgementPopup = currentNode.result
             if (g.ranked && g.myColor != null) showOgsRatingChange()
         } else message = str(R.string.ogs_game_canceled)
-        ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
+        // 終局後もチャットはつないでおく (取り消された対局は切る)
+        g.phase = OgsPhase.FINISHED
+        if (code != null) ogsFinishedGame = g
+        else ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
+        if (g.watching) watchedRoot = currentNode.root
         ogsGame = null
         prefs.edit().remove(PREF_OGS_ACTIVE_GAME).apply()
         ogsTickJob?.cancel()
