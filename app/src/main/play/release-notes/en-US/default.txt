@@ -1,7 +1,5 @@
-• New "Watch on OGS" in the menu: browse live games as small boards, filter by board size, sort by moves or rating, and follow the chat while watching.
-• Chat with your opponent during OGS games.
-• OGS game settings now show which options have players waiting.
-• New "Play an OGS bot" in the menu.
-• Reopening the app reconnects to your OGS game.
-• Slightly rounded board corners.
-• Watch filters are remembered; swiping back returns to the watch list even after the game ends.
+• New "OGS profile" in the menu: see your rating history per board size as a chart, and filter your past games by wins and losses.
+• New "Review on OGS" in the menu: study a finished OGS game together with your opponent or spectators and chat while you do.
+• Chat stays open after an OGS game ends.
+• Players' connection quality is shown as signal bars during OGS games and while watching.
+• Text that does not fit now scrolls.
