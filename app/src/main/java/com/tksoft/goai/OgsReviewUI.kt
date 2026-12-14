@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -57,8 +58,9 @@ import androidx.compose.ui.unit.dp
 
 /**
  * OGS のレビュー中に盤の上に出す表示 (Material 3 Expressive)。
- * 丸い入れ物にクッキー型のレビューの印と「レビュー中」(ほかの人が操作していればその名前) を並べ、
- * 右端の形の変わる × ボタンで終了を確かめる。出るときと消えるときは Expressive のばねで弾ませる
+ * 丸い入れ物にクッキー型のレビューの印と「レビュー中」(ほかの人が操作していればその名前) を1行に並べ、
+ * 右端の形の変わる × ボタンで終了を確かめる。出るときと消えるときは Expressive のばねで弾ませる。
+ * 最初は盤の上の余白 (座標の列) に、1行目の石にかからないよう下の端を石の上の端にそろえて置く
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,14 +68,18 @@ fun OgsReviewBanner(
     visible: Boolean,
     /** 操作している人の名前 (自分が操作していれば null) */
     controllerName: String?,
+    /** 盤の路数 (最初の位置を石にかからない所にするため) */
+    boardSize: Int,
     onClose: () -> Unit,
     /** 動かせる範囲 (盤と同じ大きさにする)。範囲そのものはタップを受けないので、盤のタップの邪魔をしない */
     modifier: Modifier = Modifier,
 ) {
     val motion = MotionScheme.expressive()
-    // 左のクッキー型の印をつかんでドラッグすると、盤の上のどこへでも動かせる (画面を回しても覚えておく)
+    // 左のクッキー型の印をつかんでドラッグすると、盤の上のどこへでも動かせる (画面を回しても覚えておく)。
+    // dx は真ん中からの横のずれ、y は盤の上の端からの位置。動かすまでは最初の位置 (石にかからない所) に置く
+    var moved by rememberSaveable { mutableStateOf(false) }
     var dx by rememberSaveable { mutableFloatStateOf(0f) }
-    var dy by rememberSaveable { mutableFloatStateOf(0f) }
+    var y by rememberSaveable { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var bannerSize by remember { mutableStateOf(IntSize.Zero) }
     val lift by animateFloatAsState(if (dragging) 1.06f else 1f, motion.fastSpatialSpec(), label = "bannerLift")
@@ -82,46 +88,52 @@ fun OgsReviewBanner(
         val density = LocalDensity.current
         val areaW = with(density) { maxWidth.toPx() }
         val areaH = with(density) { maxHeight.toPx() }
-        val top = with(density) { BANNER_TOP.toPx() }
-        // 盤からはみ出さないよう、動かせる範囲に収める (TopCenter からのずれ)
+        // 余白が足りなければ、盤の上の端から少しだけ上にはみ出してよい
+        val overTop = with(density) { BANNER_OVER_TOP.toPx() }
+        val autoY = (boardStoneTop(areaW, boardSize) - bannerSize.height).coerceAtLeast(-overTop)
+        // 盤からはみ出さないよう、動かせる範囲に収める
         fun clampX(x: Float) = ((areaW - bannerSize.width) / 2f).coerceAtLeast(0f).let { x.coerceIn(-it, it) }
-        fun clampY(y: Float) = y.coerceIn(-top, (areaH - bannerSize.height - top).coerceAtLeast(-top))
+        fun clampY(v: Float) = v.coerceIn(-overTop, (areaH - bannerSize.height).coerceAtLeast(-overTop))
+        val shownY = if (moved) clampY(y) else autoY
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = BANNER_TOP)
-                .offset { IntOffset(clampX(dx).roundToInt(), clampY(dy).roundToInt()) }
+                .offset { IntOffset(clampX(dx).roundToInt(), shownY.roundToInt()) }
                 .onSizeChanged { bannerSize = it }
                 .graphicsLayer { scaleX = lift; scaleY = lift },
             enter = scaleIn(motion.fastSpatialSpec(), initialScale = 0.6f) + fadeIn(motion.fastEffectsSpec()),
             exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.6f) + fadeOut(motion.fastEffectsSpec()),
         ) {
             // Surface はタップを受け止めてしまうので、ただの背景にして、× ボタン以外のタップは下の盤に届ける。
-            // 石を置く所に少しかかるので、半透明にして下の盤が透けて見えるようにする
+            // 動かした先で石にかかっても見えるよう、半透明にして下の盤が透けて見えるようにする
             val contentColor = MaterialTheme.colorScheme.onTertiaryContainer
             Box(
                 Modifier
+                    .widthIn(max = maxWidth)
                     .clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = BANNER_ALPHA))
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
+                    modifier = Modifier.padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(28.dp)
                             .pointerInput(Unit) {
                                 detectDragGestures(
-                                    onDragStart = { dragging = true },
-                                    onDragEnd = { dragging = false; dx = clampX(dx); dy = clampY(dy) },
+                                    onDragStart = {
+                                        if (!moved) { y = autoY; moved = true }
+                                        dragging = true
+                                    },
+                                    onDragEnd = { dragging = false; dx = clampX(dx); y = clampY(y) },
                                     onDragCancel = { dragging = false },
                                 ) { change, amount ->
                                     change.consume()
                                     dx = clampX(dx + amount.x)
-                                    dy = clampY(dy + amount.y)
+                                    y = clampY(y + amount.y)
                                 }
                             }
                             .graphicsLayer { rotationZ = handleTurn }
@@ -131,35 +143,34 @@ fun OgsReviewBanner(
                     ) {
                         Icon(
                             Icons.Outlined.RateReview, stringResource(R.string.ogs_review_move),
-                            Modifier.size(18.dp).graphicsLayer { rotationZ = -handleTurn },
+                            Modifier.size(16.dp).graphicsLayer { rotationZ = -handleTurn },
                             tint = MaterialTheme.colorScheme.onTertiary,
                         )
                     }
-                    Column {
-                        Text(
-                            stringResource(R.string.ogs_review_banner),
-                            style = MaterialTheme.typography.titleSmallEmphasized,
-                            color = contentColor,
-                            maxLines = 1,
-                        )
-                        if (!controllerName.isNullOrEmpty()) Text(
-                            stringResource(R.string.ogs_review_controller, controllerName),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        stringResource(R.string.ogs_review_banner),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        color = contentColor,
+                        maxLines = 1,
+                    )
+                    if (!controllerName.isNullOrEmpty()) Text(
+                        stringResource(R.string.ogs_review_controller, controllerName),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                     FilledTonalIconButton(
                         onClick = onClose,
                         shapes = IconButtonDefaults.shapes(),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f),
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            contentColor = contentColor,
                         ),
-                        modifier = Modifier.size(IconButtonDefaults.extraSmallContainerSize()),
+                        modifier = Modifier.size(28.dp),
                     ) {
-                        Icon(Icons.Filled.Close, stringResource(R.string.ogs_review_end), Modifier.size(18.dp))
+                        Icon(Icons.Filled.Close, stringResource(R.string.ogs_review_end), Modifier.size(16.dp))
                     }
                 }
             }
@@ -167,7 +178,8 @@ fun OgsReviewBanner(
     }
 }
 
-private val BANNER_TOP = 4.dp
+/** 盤の上の余白が足りないとき、盤の上の端からはみ出してよい高さ */
+private val BANNER_OVER_TOP = 10.dp
 
 /** 「レビュー中」の表示の背景の濃さ (下の盤と石が透けて見えるように) */
 private const val BANNER_ALPHA = 0.72f

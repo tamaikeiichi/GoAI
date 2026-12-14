@@ -1966,6 +1966,7 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
         OgsReviewBanner(
             visible = review != null,
             controllerName = review?.takeIf { it.controllerId != 0L && it.controllerId != vm.ogsUser?.id }?.controllerName,
+            boardSize = game.size,
             onClose = { confirmEndReview = true },
             modifier = Modifier.matchParentSize(),
         )
