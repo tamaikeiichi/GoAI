@@ -1,5 +1,8 @@
 package com.tksoft.goai
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import kotlin.math.exp
 import kotlin.math.ln
 import android.content.Context
@@ -376,6 +379,9 @@ class OgsClient(
     /** つながる前に送ろうとしたメッセージ。つながって認証を送った後に送る */
     private val queue = mutableListOf<String>()
     private var latency = 0L
+    /** 最後に測った OGS までの往復時間 [ms] (net/ping と net/pong で測る。まだ測っていなければ 0) */
+    var latencyMs by mutableLongStateOf(0L)
+        private set
     private var drift = 0L
     /** 最後に net/pong を受け取った時刻 (つながった時刻から数え始める) */
     private var lastPongAt = 0L
@@ -810,8 +816,12 @@ class OgsClient(
         val client = data.optLong("client", now)
         val server = data.optLong("server", now)
         latency = now - client
+        latencyMs = latency
         drift = now - latency / 2 - server
     }
+
+    /** 最後に OGS から net/pong の返事が来てから (つながってからまだ来ていなければ、つながってから) の時間 [ms] */
+    fun silentMs(): Long = if (lastPongAt == 0L) 0L else System.currentTimeMillis() - lastPongAt
 
     /** サーバーの今の時刻 [ms] (端末の時計をずれの分だけ直したもの) */
     fun serverNow(): Long = System.currentTimeMillis() - drift

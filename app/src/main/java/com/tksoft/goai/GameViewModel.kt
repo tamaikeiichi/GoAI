@@ -141,6 +141,12 @@ private const val PREF_OGS_WATCH_SIZES = "ogs_watch_sizes"
 private const val PREF_OGS_WATCH_SORT = "ogs_watch_sort"
 private const val PREF_OGS_PROFILE_SIZES = "ogs_profile_sizes"
 private const val PREF_OGS_PROFILE_SPAN = "ogs_profile_span"
+/** これだけ OGS から返事が無ければ、自分の通信を応答なし (赤) とする [ms] */
+private const val OGS_SILENT_MS = 10_000L
+/** 相手の往復時間がこれだけ届かなければ、相手を応答なし (赤) とする [ms] (OGS のサイトは5秒ごとに送る) */
+private const val OGS_PEER_SILENT_MS = 20_000L
+/** 自分の往復時間を OGS に知らせる間隔 (ogsTick の 250ms ごとの回数。20回で5秒) */
+private const val OGS_LATENCY_TICKS = 20
 /** レビューを始めるとき、対局の情報を待つ時間 */
 private const val OGS_REVIEW_WAIT_MS = 15_000L
 
@@ -1697,6 +1703,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                     "gamedata" -> (data as? JSONObject)?.let { onOgsGameData(g, it) }
                     "move" -> (data as? JSONObject)?.let { onOgsMove(g, it) }
                     "clock" -> (data as? JSONObject)?.let { onOgsClock(g, it) }
+                    // 対局者の通信の速さ (相手の名前の横の石の輪の色にする)
+                    "latency" -> (data as? JSONObject)?.let { o ->
+                        val id = o.optLong("player_id", 0L)
+                        val ms = o.optLong("latency", -1L)
+                        if (id > 0 && ms >= 0) {
+                            g.latencies[id] = ms
+                            g.latencyAt[id] = System.currentTimeMillis()
+                        }
+                    }
+                    // 対局者が切断した (しばらくつなぎ直さなければ自動で投了になる) / つなぎ直した
+                    "auto_resign" -> (data as? JSONObject)?.let { o ->
+                        val id = o.optLong("player_id", 0L)
+                        if (id > 0) g.autoResign[id] = o.optLong("expiration", 0L)
+                    }
+                    "clear_auto_resign" -> (data as? JSONObject)?.let { o -> g.autoResign.remove(o.optLong("player_id", 0L)) }
                     "phase" -> {
                         val phase = OgsPhase.of(data as? String)
                         if (phase != OgsPhase.STONE_REMOVAL) {
@@ -2218,8 +2239,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         sendGameConnect(id)
         ogsTickJob?.cancel()
         ogsTickJob = viewModelScope.launch {
+            var ticks = 0
             while (true) {
                 ogsTick = ogs.serverNow()
+                // OGS のサイトと同じく、打っている対局者は5秒ごとに自分の往復時間を知らせる
+                // (時計を合わせるのに使われ、相手にもこちらの通信の速さが届く)
+                if (ticks++ % OGS_LATENCY_TICKS == 0) ogsGame?.let { g ->
+                    val ms = ogs.latencyMs
+                    if (g.myColor != null && g.phase != OgsPhase.FINISHED && ms > 0 && ogsConnected) {
+                        ogs.send("game/latency", JSONObject().put("game_id", g.id).put("latency", ms))
+                    }
+                }
                 delay(250)
             }
         }
@@ -2544,6 +2574,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     }
 
     /** OGS の対局中の color の残り時間 [秒] と秒読みの残り回数。OGS の対局中でなければ null */
+    /**
+     * OGS の対局中・観戦中の color の対局者の往復時間 [ms]。自分はこのアプリで測った時間、
+     * ほかの人は OGS から届いた時間。切断しているか応答が無ければ LATENCY_LOST、分からなければ null
+     */
+    fun ogsLatency(color: Stone): Long? {
+        val g = ogsGame ?: return null
+        if (g.phase == OgsPhase.FINISHED) return null
+        // 時計と同じく 250ms ごとに読み直す (応答が無くなったのに気づくため)
+        @Suppress("UNUSED_VARIABLE") val tick = ogsTick
+        val id = g.idOf(color)
+        if (g.myColor == color) {
+            // 自分: OGS につながっていないか、しばらく返事が無い
+            if (!ogsConnected || ogs.silentMs() > OGS_SILENT_MS) return LATENCY_LOST
+        } else {
+            // 相手: OGS から切断の知らせが来たか、届いていた往復時間が届かなくなった
+            // (往復時間を送らない相手 (ボットなど) は、もともと届かないので応答なしにはしない)
+            if (id in g.autoResign) return LATENCY_LOST
+            val at = g.latencyAt[id]
+            if (at != null && System.currentTimeMillis() - at > OGS_PEER_SILENT_MS) return LATENCY_LOST
+        }
+        if (g.myColor == color) return ogs.latencyMs.takeIf { it > 0 }
+        return g.latencies[g.idOf(color)]
+    }
+
     fun ogsTimeLeft(color: Stone): Pair<Double, Int?>? {
         val g = ogsGame ?: return null
         return g.timeLeft(color, ogsTick.takeIf { it > 0 } ?: ogs.serverNow())

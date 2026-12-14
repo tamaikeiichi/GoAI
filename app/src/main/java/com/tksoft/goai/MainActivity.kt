@@ -1728,6 +1728,7 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
         dimmed = turn != null && turn != stone,
         thinkingStartedAt = vm.thinkingStartedAt,
         thinkingTimeMs = vm.thinkingExpectedMs,
+        latencyMs = vm.ogsLatency(stone),
     )
 }
 
@@ -1854,7 +1855,7 @@ private fun PlayerChip(vm: GameViewModel, stone: Stone, modifier: Modifier = Mod
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        StoneIcon(stone, Modifier.size(18.dp))
+        LatencyStoneIcon(stone, vm.ogsLatency(stone))
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 vm.flagOf(if (stone == Stone.BLACK) vm.blackName else vm.whiteName)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

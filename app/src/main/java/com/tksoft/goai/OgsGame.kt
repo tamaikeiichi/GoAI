@@ -3,6 +3,7 @@ package com.tksoft.goai
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
@@ -87,6 +88,12 @@ class OgsGame(val id: Long, val watching: Boolean = false) {
     var clock by mutableStateOf<JSONObject?>(null)
     /** 対局者どうしのチャット (古い順) */
     val chat = mutableStateListOf<OgsChatLine>()
+    /** 対局者の OGS までの往復時間 [ms] (game/<id>/latency で届く。対局者の id → 時間) */
+    val latencies = mutableStateMapOf<Long, Long>()
+    /** 対局者の往復時間が最後に届いた時刻 (端末の時計 [ms])。届かなくなったら応答なしとみなす */
+    val latencyAt = mutableMapOf<Long, Long>()
+    /** 切断して、自動で投了になるのを待っている対局者 (id → 投了になる時刻)。つなぎ直すと消える */
+    val autoResign = mutableStateMapOf<Long, Long>()
     /** この対局の棋譜の根 (ほかの棋譜の木を使い回さないよう、この対局で作ったものだけを続ける) */
     var root: GoNode? = null
 
