@@ -194,3 +194,53 @@ data class OgsPreview(
     }
 }
 
+/**
+ * OGS のレビュー (終局した対局を、対局者や観戦者と同じ盤で検討する)。
+ * 操作する人 (controller) が動かした局面が review/<id>/r で全員に届き、ほかの人の盤もそこへ動く
+ */
+class OgsReview(val id: Long, val gameId: Long) {
+    /** full_state (これまでの記録) を受け取り終えたか。終えるまでは自分の局面を送らない */
+    var loaded by mutableStateOf(false)
+    var ownerId by mutableLongStateOf(0L)
+    var controllerId by mutableLongStateOf(0L)
+    /** 操作している人の名前 (分からなければ空) */
+    var controllerName by mutableStateOf("")
+    /** 本譜 (対局で打たれた手) の局面。index が OGS の手数 - offset */
+    var trunk: List<GoNode> = emptyList()
+    /** 自由置石の置石の数。OGS は置石も手として数えるが、この棋譜では置石にしているのでその分ずらす */
+    var offset = 0
+    /** 最後に送った (または受け取った) 局面 (f と m)。同じ局面を何度も送らない */
+    var lastPath: Pair<Int, String>? = null
+    /** id → 名前 (チャットに名前が付いていないとき用) */
+    val names = mutableMapOf<Long, String>()
+    /** レビューのチャット (古い順) */
+    val chat = mutableStateListOf<OgsChatLine>()
+}
+
+/** レビューの手順の文字列 (2文字で1手、".." はパス、"!" で始まるのは石を置いただけの編集) */
+object OgsReviewPath {
+    /** 読める手だけ返す。編集 (置き石の追加など、この棋譜では表せないもの) が来たらそこで止める */
+    fun decode(s: String, size: Int): List<Move> {
+        val out = mutableListOf<Move>()
+        var i = 0
+        while (i + 1 < s.length) {
+            if (s[i] == '!') break
+            val a = s[i]
+            val b = s[i + 1]
+            val x = a - 'a'
+            val y = b - 'a'
+            out += if (x in 0 until size && y in 0 until size) Move.Play(x, y) else Move.Pass
+            i += 2
+        }
+        return out
+    }
+
+    fun encode(moves: List<Move>): String = moves.joinToString("") { OgsCoord.encode(it) }
+
+    /** OGS の owner・controller (数か {id, username}) の id と名前 */
+    fun player(v: Any?): Pair<Long, String>? = when (v) {
+        is Number -> v.toLong().takeIf { it > 0 }?.let { it to "" }
+        is JSONObject -> v.optLong("id", 0L).takeIf { it > 0 }?.let { it to v.optString("username", "") }
+        else -> null
+    }
+}

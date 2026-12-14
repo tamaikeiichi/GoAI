@@ -136,6 +136,8 @@ private const val OGS_MOVE_ECHO_WAIT_MS = 3_000L
 private const val BOT_REPLY_TIMEOUT_MS = 30_000L
 
 private const val PREF_OGS_ACTIVE_GAME = "ogs_active_game"
+/** レビューを始めるとき、対局の情報を待つ時間 */
+private const val OGS_REVIEW_WAIT_MS = 15_000L
 
 class GameViewModel(application: Application) : AndroidViewModel(application), OgsClient.Listener {
     // 盤の大きさによって使うネットが違うので、ネットを変えるときはエンジンを作り直す
@@ -1253,7 +1255,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             if (!ogsShowLogin) return@launch
             ogsUser = user
             ogsShowLogin = false
-            if (ogsLoginForBots) {
+            if (ogsLoginForReview != null) {
+                val gameId = ogsLoginForReview!!
+                ogsLoginForReview = null
+                startOgsReview(gameId)
+            } else if (ogsLoginForBots) {
                 ogsLoginForBots = false
                 ogsShowBots = true
             } else startOgsSearch()
@@ -1262,6 +1268,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
 
     fun dismissOgsLogin() {
         ogsShowLogin = false
+        ogsLoginForReview = null
     }
 
     /** OGS からログアウトする (WebView のセッションを消す) */
@@ -1502,11 +1509,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
 
     /** 対局も自動マッチングも待っている人の一覧も使っていなければ、少し待ってから切る (取り消しなどを送り終えるため) */
     /**
-     * OGS の接続を使うものが何も無いか (対局・観戦・マッチング・ボットへの挑戦・待っている人の一覧・観戦の一覧)。
+     * OGS の接続を使うものが何も無いか (対局・観戦・マッチング・ボットへの挑戦・待っている人の一覧・観戦の一覧・レビュー)。
      * 無ければ接続を切ってよい
      */
     private fun ogsIdle(): Boolean =
-        !ogsSearching && ogsGame == null && ogsAvailableWatchers == 0 && ogsBotWaiting == null && !ogsWatchListOpen
+        !ogsSearching && ogsGame == null && ogsAvailableWatchers == 0 && ogsBotWaiting == null && !ogsWatchListOpen &&
+            !ogsReviewBusy
 
     private fun disconnectOgsLater() {
         viewModelScope.launch {
@@ -1553,6 +1561,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             ogs.send("automatch/available/subscribe")
         }
         // つなぎ直したら、対局と、探している途中のマッチングを送り直す
+        ogsReview?.let { sendReviewConnect(it.id) }
         val g = ogsGame
         // 観戦の一覧に出している対局も受け取り直す
         ogsPreviewIds.filter { it != g?.id }.forEach { sendGameConnect(it, chat = false) }
@@ -1585,6 +1594,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                 }
             }
             else -> {
+                if (onOgsReviewEvent(command, data)) return
                 // ボットが挑戦状を受けると、その対局の gamedata が来る。そこで対局を始める
                 val pending = ogsBotChallenge
                 if (ogsGame == null && pending != null && command == "game/${pending.second}/gamedata") {
@@ -1766,12 +1776,256 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         }
     }
 
+    // ---- OGS のレビュー ----
+
+    /** 参加している OGS のレビュー (参加していなければ null) */
+    var ogsReview by mutableStateOf<OgsReview?>(null)
+        private set
+    /** レビューを始めている途中 (対局の情報を受け取り、レビューを作って、つなぐまで) */
+    var ogsReviewStarting by mutableStateOf(false)
+        private set
+    /** ログインしてからレビューを始める対局 */
+    private var ogsLoginForReview: Long? = null
+    /** レビューを始めるために game/connect で待っている対局の gamedata */
+    private var ogsReviewGameData: Pair<Long, kotlinx.coroutines.CompletableDeferred<JSONObject>>? = null
+    private var ogsReviewSyncJob: Job? = null
+    /** レビューのために OGS につないでいるか (つないでいるあいだは切らない) */
+    private val ogsReviewBusy: Boolean get() = ogsReview != null || ogsReviewStarting
+
+    /** 今の棋譜が OGS の対局のものなら、その対局の id (レビューを始められる) */
+    fun ogsReviewableGameId(): Long? {
+        val id = historyId ?: return null
+        return prefs.all.entries.firstOrNull { (k, v) -> k.startsWith("ogs_kifu_") && v == id }
+            ?.key?.removePrefix("ogs_kifu_")?.toLongOrNull()
+    }
+
+    /** 今の棋譜の OGS の対局をレビューする。どちらかの対局者のレビューがあればそれに加わり、無ければ作る */
+    fun onOgsReview() {
+        val gameId = ogsReviewableGameId() ?: return
+        if (ogsGame != null) { message = str(R.string.ogs_in_game); return }
+        if (ogsReview != null || ogsReviewStarting || thinking) return
+        startOgsReview(gameId)
+    }
+
+    private fun startOgsReview(gameId: Long) {
+        viewModelScope.launch {
+            ogsReviewStarting = true
+            try {
+                val user = ogs.fetchUser()
+                ogsUser = user
+                if (user == null) {
+                    ogsLoginForReview = gameId
+                    ogsShowLogin = true
+                    return@launch
+                }
+                message = str(R.string.ogs_review_starting)
+                ogs.connect()
+                // 対局の gamedata の reviews に、この対局のレビュー (id → 作った人) が入っている
+                val wait = kotlinx.coroutines.CompletableDeferred<JSONObject>()
+                ogsReviewGameData = gameId to wait
+                ogs.send("game/connect", JSONObject().put("game_id", gameId).put("chat", false))
+                val data = try {
+                    kotlinx.coroutines.withTimeout(OGS_REVIEW_WAIT_MS) { wait.await() }
+                } finally {
+                    ogsReviewGameData = null
+                    ogs.send("game/disconnect", JSONObject().put("game_id", gameId))
+                }
+                val players = listOf("black", "white").mapNotNull { data.optJSONObject("players")?.optJSONObject(it)?.optLong("id", 0L) }
+                    .filter { it > 0 }.toSet() + user.id
+                val reviews = data.optJSONObject("reviews")
+                // 対局者のレビューのうち一番新しいもの (相手が始めていればそこで一緒に検討する)
+                val existing = reviews?.keys()?.asSequence()?.mapNotNull { k ->
+                    val owner = OgsReviewPath.player(reviews.opt(k))?.first
+                    k.toLongOrNull()?.takeIf { owner in players }
+                }?.maxOrNull()
+                val reviewId = existing ?: ogs.createReview(gameId)
+                beginOgsReview(OgsReview(reviewId, gameId))
+            } catch (e: Exception) {
+                Log.w("GoAI", "OGS review failed", e)
+                message = str(R.string.ogs_review_failed, e.message ?: e.toString())
+                if (ogsReview == null) disconnectOgsLater()
+            } finally {
+                ogsReviewStarting = false
+            }
+        }
+    }
+
+    private fun beginOgsReview(r: OgsReview) {
+        if (autoAnalyzing) stopAutoAnalysis()
+        ogsReview = r
+        sendReviewConnect(r.id)
+        // 操作している人なら、動かした局面を送る。棋譜を開き直すなどして別の棋譜になったらレビューを終える
+        ogsReviewSyncJob?.cancel()
+        ogsReviewSyncJob = viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow { currentNode }.collect { node ->
+                val rv = ogsReview ?: return@collect
+                if (!rv.loaded) return@collect
+                if (rv.trunk.firstOrNull()?.let { it !== node.root } == true) {
+                    endOgsReview()
+                    return@collect
+                }
+                if (rv.controllerId != ogsUser?.id) return@collect
+                val path = reviewPathOf(rv, node)
+                if (path == rv.lastPath) return@collect
+                rv.lastPath = path
+                ogs.send("review/append", JSONObject().put("review_id", rv.id).put("f", path.first).put("m", path.second))
+            }
+        }
+    }
+
+    private fun sendReviewConnect(id: Long) = ogs.send("review/connect", JSONObject().put("review_id", id))
+
+    /** レビューから抜ける。盤 (棋譜) はそのまま残す */
+    fun endOgsReview() {
+        val r = ogsReview ?: return
+        ogsReviewSyncJob?.cancel()
+        ogsReviewSyncJob = null
+        ogs.send("review/disconnect", JSONObject().put("review_id", r.id))
+        ogsReview = null
+        message = str(R.string.ogs_review_ended)
+        disconnectOgsLater()
+    }
+
+    /** node の局面を OGS の手順 (本譜の分かれ目の手数 f と、そこからの手 m) で表す */
+    private fun reviewPathOf(r: OgsReview, node: GoNode): Pair<Int, String> {
+        val moves = mutableListOf<Move>()
+        var n = node
+        while (true) {
+            val i = r.trunk.indexOfFirst { it === n }
+            if (i >= 0) return (i + r.offset) to OgsReviewPath.encode(moves.asReversed())
+            val m = n.move?.move ?: return r.offset to OgsReviewPath.encode(moves.asReversed())
+            moves += m
+            n = n.parent ?: return r.offset to OgsReviewPath.encode(moves.asReversed())
+        }
+    }
+
+    /** OGS の手順 (f, m) の局面へ動く。無い手は棋譜に足す */
+    private fun followReviewPath(r: OgsReview, f: Int, m: String) {
+        if (r.trunk.isEmpty()) return
+        var n = r.trunk[(f - r.offset).coerceIn(0, r.trunk.size - 1)]
+        for (mv in OgsReviewPath.decode(m, n.game.size)) n = n.childFor(mv) ?: break
+        r.lastPath = f to m
+        if (n !== currentNode) {
+            if (thinking) return
+            goTo(n)
+        }
+    }
+
+    /** レビューの gamedata (対局の手と対局者) から本譜を作る。今の棋譜が同じ対局ならそれを使う */
+    private fun loadReviewGameData(r: OgsReview, obj: JSONObject) {
+        val width = obj.optInt("width", 19)
+        if (width != obj.optInt("height", width) || width !in BOARD_SIZES) {
+            message = str(R.string.ogs_unsupported_board)
+            return
+        }
+        val g = OgsGame(r.gameId).apply {
+            size = width
+            handicap = obj.optInt("handicap", 0)
+            freeHandicap = obj.optBoolean("free_handicap_placement", false)
+            initialBlack = obj.optJSONObject("initial_state")?.optString("black", "")
+                ?.let { OgsCoord.decodePoints(it, width) } ?: emptyList()
+            val arr = obj.optJSONArray("moves")
+            moves = (0 until (arr?.length() ?: 0)).mapNotNull { i -> arr?.optJSONArray(i)?.let { OgsCoord.decodeMove(it) } }
+        }
+        listOf("black", "white").forEach { k ->
+            obj.optJSONObject("players")?.optJSONObject(k)?.let { p -> r.names[p.optLong("id")] = p.optString("username") }
+        }
+        val before = currentNode.root
+        val (root, line) = buildOgsLine(g, g.moves, before, trimTail = false)
+        r.trunk = line
+        r.offset = ogsPlacedHandicap(g, g.moves.size)
+        if (root !== before) {
+            // 違う棋譜を開いていたので、この対局の棋譜を新しく作る
+            saveKifu()
+            stopAnalysis()
+            clearAnalysis()
+            historyId = null
+            prefs.edit().remove("history_id").apply()
+            settings = settings.copy(boardSize = width, handicap = root.game.handicapStones.size).also { saveSettings(it) }
+            currentNode = line.last()
+            saveKifu()
+            historyId?.let { prefs.edit().putString("ogs_kifu_${r.gameId}", it).apply() }
+        }
+    }
+
+    /** レビューのイベントなら扱って true */
+    private fun onOgsReviewEvent(command: String, data: Any?): Boolean {
+        ogsReviewGameData?.let { (gid, wait) ->
+            if (command == "game/$gid/gamedata") {
+                (data as? JSONObject)?.let { wait.complete(it) }
+                return true
+            }
+        }
+        val r = ogsReview ?: return false
+        val prefix = "review/${r.id}/"
+        if (!command.startsWith(prefix)) return false
+        when (command.removePrefix(prefix)) {
+            "full_state" -> {
+                val arr = data as? org.json.JSONArray ?: return true
+                // つなぎ直したときも全部送り直されるので、最初から読み直す
+                r.loaded = false
+                r.chat.clear()
+                var path: Pair<Int, String>? = null
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    applyReviewMessage(r, o)
+                    if (o.has("f") && o.opt("m") is String) path = o.optInt("f", 0) to o.optString("m")
+                }
+                r.loaded = true
+                (path ?: r.lastPath ?: (r.trunk.size - 1 + r.offset to "")).let { (f, m) -> followReviewPath(r, f, m) }
+            }
+            "r" -> (data as? JSONObject)?.let { o ->
+                applyReviewMessage(r, o)
+                // 操作している人の局面に動く (自分が操作しているときは、自分の局面が正しいので動かない)
+                if (r.loaded && r.controllerId != ogsUser?.id && o.has("f") && o.opt("m") is String) {
+                    followReviewPath(r, o.optInt("f", 0), o.optString("m"))
+                }
+            }
+            "error" -> message = str(R.string.ogs_error, data?.toString() ?: "")
+        }
+        return true
+    }
+
+    /** レビューの記録の1件 (局面以外: 対局の情報・持ち主・操作する人・チャット) */
+    private fun applyReviewMessage(r: OgsReview, o: JSONObject) {
+        o.optJSONObject("gamedata")?.let { loadReviewGameData(r, it) }
+        OgsReviewPath.player(o.opt("owner"))?.let { (id, name) ->
+            r.ownerId = id
+            if (name.isNotEmpty()) r.names[id] = name
+        }
+        OgsReviewPath.player(o.opt("controller"))?.let { (id, name) ->
+            r.controllerId = id
+            if (name.isNotEmpty()) r.names[id] = name
+            // 自分が操作するようになったら、今の局面から送り直す
+            if (id == ogsUser?.id) r.lastPath = null
+        }
+        r.controllerName = r.names[r.controllerId].orEmpty()
+        o.optJSONObject("chat")?.let { c ->
+            val line = OgsChatLine.parse(c) ?: return@let
+            val named = if (line.username.isEmpty()) line.copy(username = r.names[line.playerId].orEmpty()) else line
+            if (r.chat.none { it.id == named.id }) r.chat.add(named)
+        }
+        (o.opt("remove-chat") as? String)?.let { id -> r.chat.removeAll { it.id == id } }
+    }
+
+    /** レビューのチャットに書く。サーバーから返ってきたものを出すので、ここでは足さない */
+    fun sendOgsReviewChat(text: String): Boolean {
+        val r = ogsReview ?: return false
+        val body = text.trim()
+        if (body.isEmpty()) return false
+        if (!ogsConnected) { message = str(R.string.ogs_reconnecting); return false }
+        val (f, m) = reviewPathOf(r, currentNode)
+        ogs.send("review/chat", JSONObject().put("review_id", r.id).put("from", f).put("moves", m).put("body", body))
+        return true
+    }
+
     /**
      * OGS の対局を始める。resume なら、アプリが終わって切れた対局につなぎ直す
      * (前回の続きの棋譜をそのまま使い、過去の棋譜にも同じ1局として保存し続ける)。
      * watching なら観戦 (打たない。起動し直したときのつなぎ直しもしない)
      */
     private fun startOgsGame(id: Long, resume: Boolean = false, watching: Boolean = false) {
+        if (ogsReview != null) endOgsReview()
         if (autoAnalyzing) stopAutoAnalysis()
         stopAnalysis()
         if (thinking) cancelThinking()
@@ -1900,35 +2154,49 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
      */
     private fun syncOgsTree(g: OgsGame) {
         if (!g.loaded) return
-        val all = g.moves + listOfNotNull(g.pending)
+        val (root, line) = buildOgsLine(g, g.moves + listOfNotNull(g.pending), g.root, trimTail = true)
+        g.root = root
+        currentNode = line.last()
+        saveKifu()
+    }
+
+    /**
+     * OGS の手 (all。自由置石では最初の handicap 手が置石) の本譜を作る。existing の本譜がその手順の通りなら、
+     * それに足りない手だけ足して使い、違っていれば新しい根から作る。返すのは (根, 根から最後の手までの本譜)。
+     * trimTail なら、最後の手より先の本譜の続き (断られた自分の手など、サーバーに無い手) を消す
+     */
+    private fun buildOgsLine(g: OgsGame, all: List<Move>, existing: GoNode?, trimTail: Boolean): Pair<GoNode, List<GoNode>> {
         // 自由置石では、最初の handicap 手 (黒が続けて置く) を置石にする
-        val placed = if (g.freeHandicap && g.handicap > 1) all.size.coerceAtMost(g.handicap) else 0
+        val placed = ogsPlacedHandicap(g, all.size)
         val stones = g.initialBlack + all.take(placed).mapNotNull { (it as? Move.Play)?.let { p -> p.x to p.y } }
         val rest = all.drop(placed)
-        fun build(root: GoNode): GoNode? {
+        fun build(root: GoNode): List<GoNode>? {
+            val line = mutableListOf(root)
             var n = root
             for (m in rest) {
                 val main = n.children.firstOrNull { !it.isPvBranch }
                 n = when {
                     main == null -> n.childFor(m) ?: run {
                         Log.w("GoAI", "OGS move not legal here: $m")
-                        return n
+                        return line
                     }
                     main.move?.move == m -> main
                     else -> return null // 前に作った手順と違う
                 }
+                line += n
             }
-            // 断られた自分の手など、サーバーに無い続きは消す
-            n.children.removeAll { !it.isPvBranch }
-            return n
+            if (trimTail) n.children.removeAll { !it.isPvBranch }
+            return line
         }
-        val existing = g.root?.takeIf { it.game.size == g.size && it.game.handicapStones == stones }
-        currentNode = existing?.let { build(it) } ?: GoNode(GoGame(g.size, stones)).let { r ->
-            g.root = r
-            build(r)!!
-        }
-        saveKifu()
+        val reuse = existing?.takeIf { it.game.size == g.size && it.game.handicapStones == stones }
+        reuse?.let { r -> build(r)?.let { return r to it } }
+        val r = GoNode(GoGame(g.size, stones))
+        return r to build(r)!!
     }
+
+    /** 自由置石で、OGS の手のうち初めの何手が置石か */
+    private fun ogsPlacedHandicap(g: OgsGame, moves: Int) =
+        if (g.freeHandicap && g.handicap > 1) moves.coerceAtMost(g.handicap) else 0
 
     private fun ogsCanPlay(g: OgsGame): Boolean {
         val me = g.myColor ?: return false
@@ -2036,6 +2304,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         prefs.edit().remove(PREF_OGS_ACTIVE_GAME).apply()
         ogsTickJob?.cancel()
         saveKifu()
+        // 終わった対局の棋譜から OGS のレビューを始められるよう、棋譜と対局を結び付けておく
+        historyId?.let { prefs.edit().putString("ogs_kifu_${g.id}", it).apply() }
         viewModelScope.launch {
             delay(1000)
             if (ogsIdle()) ogs.disconnect()

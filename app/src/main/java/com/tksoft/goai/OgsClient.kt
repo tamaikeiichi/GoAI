@@ -435,6 +435,18 @@ class OgsClient(
         }
     }
 
+    /** 終わった対局 gameId のレビューを作る (OGS のサイトの「レビュー」と同じ)。返すのはレビューの id */
+    suspend fun createReview(gameId: Long): Long = withContext(Dispatchers.IO) {
+        val request = writeRequest("$OGS_HOST/api/v1/games/$gameId/reviews")
+            .post("{}".toRequestBody("application/json".toMediaType()))
+            .build()
+        restHttp.newCall(request).execute().use { r ->
+            val body = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code} ${body.take(200)}")
+            JSONObject(body).optLong("id", 0L).takeIf { it > 0 } ?: throw IOException("no review id")
+        }
+    }
+
     /** 送った挑戦状を取り消す */
     suspend fun deleteChallenge(challengeId: Long) = withContext(Dispatchers.IO) {
         val request = writeRequest("$OGS_HOST/api/v1/me/challenges/$challengeId").delete().build()

@@ -182,4 +182,17 @@
     <string name="ogs_bot_waiting">Waiting for %1$s to accept…</string>
     <string name="ogs_bot_no_reply">%1$s did not accept the game</string>
     <string name="ogs_bot_challenge_failed">Could not send the challenge: %1$s</string>
+    <string name="ogs_review">Review on OGS</string>
+    <string name="ogs_review_banner">Reviewing</string>
+    <string name="ogs_review_controller">Controlled by %1$s</string>
+    <string name="ogs_review_end">End review</string>
+    <string name="ogs_review_end_title">End the review?</string>
+    <string name="ogs_review_end_text">You will leave the shared review on OGS. The board stays as it is.</string>
+    <string name="ogs_review_end_confirm">End</string>
+    <string name="ogs_review_end_cancel">Cancel</string>
+    <string name="ogs_review_starting">Starting the review…</string>
+    <string name="ogs_review_ended">Review ended</string>
+    <string name="ogs_review_failed">Couldn\'t start the review: %1$s</string>
+    <string name="ogs_review_chat_hint">Message the review</string>
+    <string name="ogs_review_move">Drag to move</string>
 </resources>

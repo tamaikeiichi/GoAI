@@ -182,4 +182,17 @@
     <string name="ogs_bot_waiting">正在等待 %1$s 接受…</string>
     <string name="ogs_bot_no_reply">%1$s 没有接受对局</string>
     <string name="ogs_bot_challenge_failed">无法发送挑战：%1$s</string>
+    <string name="ogs_review">在 OGS 复盘</string>
+    <string name="ogs_review_banner">复盘中</string>
+    <string name="ogs_review_controller">%1$s 正在操作</string>
+    <string name="ogs_review_end">结束复盘</string>
+    <string name="ogs_review_end_title">要结束复盘吗？</string>
+    <string name="ogs_review_end_text">将退出在 OGS 上共享的复盘。棋盘会保持原样。</string>
+    <string name="ogs_review_end_confirm">结束</string>
+    <string name="ogs_review_end_cancel">取消</string>
+    <string name="ogs_review_starting">正在开始复盘…</string>
+    <string name="ogs_review_ended">已结束复盘</string>
+    <string name="ogs_review_failed">无法开始复盘：%1$s</string>
+    <string name="ogs_review_chat_hint">给复盘发消息</string>
+    <string name="ogs_review_move">拖动以移动</string>
 </resources>
