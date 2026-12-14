@@ -199,4 +199,17 @@
     <string name="ogs_profile_games">対局</string>
     <string name="ogs_profile_wins">勝ち</string>
     <string name="ogs_profile_losses">負け</string>
+    <string name="ogs_review">OGSでレビュー</string>
+    <string name="ogs_review_banner">レビュー中</string>
+    <string name="ogs_review_controller">%1$sさんが操作中</string>
+    <string name="ogs_review_end">レビューを終了</string>
+    <string name="ogs_review_end_title">レビューを終了しますか？</string>
+    <string name="ogs_review_end_text">OGS で共有しているレビューから抜けます。盤面はそのまま残ります。</string>
+    <string name="ogs_review_end_confirm">終了</string>
+    <string name="ogs_review_end_cancel">キャンセル</string>
+    <string name="ogs_review_starting">レビューを始めています…</string>
+    <string name="ogs_review_ended">レビューを終了しました</string>
+    <string name="ogs_review_failed">レビューを始められませんでした: %1$s</string>
+    <string name="ogs_review_chat_hint">レビューにメッセージ</string>
+    <string name="ogs_review_move">ドラッグで動かす</string>
 </resources>

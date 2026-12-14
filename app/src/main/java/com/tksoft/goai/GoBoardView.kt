@@ -42,6 +42,12 @@ private const val COLUMN_LABELS = "ABCDEFGHJKLMNOPQRSTUV"
 private const val NEXT_MOVE_ALPHA = 0.45f
 /** 碁盤の目の縦横比。実物の碁盤 (目の幅 約 22mm, 高さ 約 23.7mm) と同じく少し縦長にする */
 const val BOARD_CELL_ASPECT = 1.07f
+
+/** 幅 widthPx の size 路の盤で、上の端から1行目の石の上の端までの高さ (そこまでは石がかからない) */
+fun boardStoneTop(widthPx: Float, size: Int): Float {
+    val cell = widthPx / (size - 1 + 2 * MARGIN)
+    return cell * (MARGIN * BOARD_CELL_ASPECT - 0.48f)
+}
 /** 盤の四隅の丸み (本物の碁盤の角の面取りくらい) */
 private val BOARD_CORNER = 6.dp
 private val MINI_BOARD_CORNER = 3.dp

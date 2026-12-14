@@ -135,6 +135,7 @@ import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -315,7 +316,11 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     }
     // ほかのアプリから戻ったときも
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { ScreenChanges.changed() }
-    LaunchedEffect(vm.ogsChatGame == null) { if (vm.ogsChatGame == null) chatExpanded = false }
+    // 対局中・観戦中は、チャット欄を残りの高さいっぱいに出す (AI が使えないので読み筋カードは出ない)。
+    // 終わった対局のチャットとレビューのチャットは、下に読み筋カードを続けて一緒にスクロールする
+    val liveChat = vm.ogsGame != null
+    val afterChat = !liveChat && (vm.ogsChatGame != null || vm.ogsReview != null)
+    LaunchedEffect(liveChat) { if (!liveChat) chatExpanded = false }
     // 下部バーの高さ (隠しても盤の大きさを変えないため、出ていたときの高さを覚えておく)
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
     val barDensity = LocalDensity.current
@@ -340,7 +345,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
     // landscape では形勢グラフとボタンを下部バーではなく右の列の下に置き、盤を画面の高さいっぱいに大きくする
     val sidePanel = layout == ScreenLayout.LANDSCAPE && !showMaximized
     // 下部バーを使うレイアウトで、チャット欄を大きくしているあいだは下部バーを隠す
-    val hideBottomBar = chatExpanded && vm.ogsChatGame != null && !sidePanel && !showMaximized
+    val hideBottomBar = chatExpanded && liveChat && !sidePanel && !showMaximized
     // 観戦中に左端からスワイプ (戻る) したら、観戦をやめて観戦の一覧に戻る。
     // 最大化やメニューの戻るは後に置いてあるので、そちらが先に効く
     // 観戦していた対局が終わったり観戦をやめたりした後も、その棋譜を出しているあいだは一覧に戻れる
@@ -524,17 +529,23 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             // 正方形に近い画面では、OGS の対局中は両対局者の間 (読み筋カードの所) にチャット欄を置く。
                             // 横長の画面では、OGS の対局中は読み筋カードを出さないので、その高さを下のチャット欄に回す
                             // 終わった対局のチャットも、対局中と同じ所に置く
-                            if (sidePanel && vm.ogsChatGame != null) Spacer(Modifier.height(8.dp))
-                            else if (!sidePanel && vm.ogsChatGame != null) {
+                            if (sidePanel && liveChat) Spacer(Modifier.height(8.dp))
+                            else if (!sidePanel && liveChat) {
                                 OgsChat(vm, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), chatExpanded, toggleChat)
-                            } else Column(
-                                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                            ) {
-                                PvCards(vm, compact = true)
-                                PvReplayNote(vm)
+                            } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                // 背の低い画面 (横長) でもチャット欄が見えている所に収まるよう、高さを見える高さまでにする
+                                val reviewChatHeight = minOf(OGS_REVIEW_CHAT_HEIGHT_SIDE, maxHeight - 16.dp).coerceAtLeast(OGS_REVIEW_CHAT_MIN_HEIGHT)
+                                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                                    // 終わった対局のチャット・レビュー中は、チャット欄の下に読み筋カードを続けて一緒にスクロールする
+                                    if (afterChat) OgsAfterGameChat(
+                                        vm, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(reviewChatHeight)
+                                    )
+                                    PvCards(vm, compact = true)
+                                    PvReplayNote(vm)
+                                }
                             }
                             // 横長の画面では、OGS の対局中は形勢グラフの上、下側の対局者の名前の右にチャット欄を置く
-                            if (sidePanel && vm.ogsChatGame != null) {
+                            if (sidePanel && liveChat) {
                                 // 背の低い画面でも、残りの高さいっぱいに伸び縮みする (下のボタンを押し出さない)
                                 Row(
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -590,7 +601,7 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             onBoardBounds = { boardBounds = it }, onEditName = { editingName = it },
                         )
                     }
-                    if (vm.ogsChatGame != null) {
+                    if (liveChat) {
                         // OGS の対局中は、読み筋カードの代わりに盤の下の残りの高さいっぱいにチャット欄を置く
                         // 大きくしたときは、隠した下部バーの所まで伸ばす
                         val target = (screenHeight - innerPadding.calculateBottomPadding() - boardAreaHeight - 16.dp)
@@ -600,7 +611,14 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             vm, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).height(chatHeight),
                             chatExpanded, toggleChat,
                         )
-                    } else Column(modifier = Modifier.padding(8.dp)) { PvCards(vm) }
+                    } else Column(modifier = Modifier.padding(8.dp)) {
+                        // 終わった対局のチャット・レビュー中は、チャット欄の下に読み筋カードを続ける (画面ごとスクロールする)
+                        if (afterChat) {
+                            OgsAfterGameChat(vm, Modifier.fillMaxWidth().height(OGS_REVIEW_CHAT_HEIGHT))
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        PvCards(vm)
+                    }
                     // bottomBar (とキーボード) に隠れる分をスクロールで見られるようにする
                     Spacer(modifier = Modifier.height(maxOf(innerPadding.calculateBottomPadding(), imeBottom)))
                 }
@@ -647,6 +665,14 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem(Icons.Outlined.SmartToy, text = { Text(stringResource(R.string.ogs_bots)) }, enabled = free) {
                     showMenu = false
                     vm.onOgsBots()
+                }
+                // 終わった OGS の対局の棋譜を開いていれば、OGS のレビューで相手と一緒に検討する
+                MenuItem(
+                    Icons.Outlined.RateReview, text = { Text(stringResource(R.string.ogs_review)) },
+                    enabled = free && vm.ogsReview == null && !vm.ogsReviewStarting && vm.ogsReviewableGameId() != null,
+                ) {
+                    showMenu = false
+                    vm.onOgsReview()
                 }
                 MenuItem(Icons.Outlined.Tune, text = { Text(stringResource(R.string.ogs_match_settings)) }, enabled = free) {
                     showMenu = false
@@ -1702,6 +1728,7 @@ private fun PlayerSection(vm: GameViewModel, top: Boolean, alignStart: Boolean =
         dimmed = turn != null && turn != stone,
         thinkingStartedAt = vm.thinkingStartedAt,
         thinkingTimeMs = vm.thinkingExpectedMs,
+        latencyMs = vm.ogsLatency(stone),
     )
 }
 
@@ -1732,6 +1759,31 @@ private fun OgsChat(vm: GameViewModel, modifier: Modifier, expanded: Boolean = f
         ),
     )
 }
+
+/**
+ * 終わった対局のチャットか、レビューのチャット欄。下に読み筋カードを続け、まとめてスクロールする。
+ * レビュー中は、対局のチャット (対局中・終局後) も残して、レビューのチャットと書いた順に並べる。書くとレビューに送る
+ */
+@Composable
+private fun OgsAfterGameChat(vm: GameViewModel, modifier: Modifier) {
+    val r = vm.ogsReview ?: return OgsChat(vm, modifier)
+    val gameLines = vm.ogsChatGame?.chat.orEmpty()
+    // 対局のチャットとレビューのチャットで id が重ならないよう、レビューの行には印を付ける
+    val lines = (gameLines + r.chat.map { it.copy(id = "review:${it.id}") }).sortedBy { it.date }
+    OgsChatPanel(
+        lines = lines,
+        myId = vm.ogsUser?.id,
+        canSend = r.loaded && vm.ogsConnected,
+        onSend = vm::sendOgsReviewChat,
+        modifier = modifier,
+        hint = stringResource(R.string.ogs_review_chat_hint),
+    )
+}
+
+/** レビューのチャット欄の高さ (読み筋カードと一緒にスクロールするので決まった高さにする) */
+private val OGS_REVIEW_CHAT_HEIGHT = 220.dp
+private val OGS_REVIEW_CHAT_HEIGHT_SIDE = 200.dp
+private val OGS_REVIEW_CHAT_MIN_HEIGHT = 80.dp
 
 private val OGS_CHAT_MIN_HEIGHT_PORTRAIT = 140.dp
 private val OGS_CHAT_MIN_HEIGHT_SIDE = 120.dp
@@ -1803,7 +1855,7 @@ private fun PlayerChip(vm: GameViewModel, stone: Stone, modifier: Modifier = Mod
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        StoneIcon(stone, Modifier.size(18.dp))
+        LatencyStoneIcon(stone, vm.ogsLatency(stone))
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 vm.flagOf(if (stone == Stone.BLACK) vm.blackName else vm.whiteName)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -1909,6 +1961,20 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
             }
         }
         PassPopup(vm.passNotice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
+        // OGS のレビュー中は盤の上に「レビュー中」と、終了する × ボタンを出す
+        var confirmEndReview by remember { mutableStateOf(false) }
+        val review = vm.ogsReview
+        OgsReviewBanner(
+            visible = review != null,
+            controllerName = review?.takeIf { it.controllerId != 0L && it.controllerId != vm.ogsUser?.id }?.controllerName,
+            boardSize = game.size,
+            onClose = { confirmEndReview = true },
+            modifier = Modifier.matchParentSize(),
+        )
+        if (confirmEndReview && review != null) OgsReviewEndDialog(
+            onConfirm = { confirmEndReview = false; vm.endOgsReview() },
+            onDismiss = { confirmEndReview = false },
+        )
         // 読み込み中は bottomBar のボタン (「準備中」) で分かるので、盤には起動に失敗したときだけ出す
         when (val s = vm.engineStatus) {
             is EngineStatus.Error -> Text(

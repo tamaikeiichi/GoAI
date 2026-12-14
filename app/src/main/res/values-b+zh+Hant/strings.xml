@@ -199,4 +199,17 @@
     <string name="ogs_profile_games">對局</string>
     <string name="ogs_profile_wins">勝</string>
     <string name="ogs_profile_losses">負</string>
+    <string name="ogs_review">在 OGS 覆盤</string>
+    <string name="ogs_review_banner">覆盤中</string>
+    <string name="ogs_review_controller">%1$s 正在操作</string>
+    <string name="ogs_review_end">結束覆盤</string>
+    <string name="ogs_review_end_title">要結束覆盤嗎？</string>
+    <string name="ogs_review_end_text">將退出在 OGS 上共享的覆盤。棋盤會保持原樣。</string>
+    <string name="ogs_review_end_confirm">結束</string>
+    <string name="ogs_review_end_cancel">取消</string>
+    <string name="ogs_review_starting">正在開始覆盤…</string>
+    <string name="ogs_review_ended">已結束覆盤</string>
+    <string name="ogs_review_failed">無法開始覆盤：%1$s</string>
+    <string name="ogs_review_chat_hint">傳訊息到覆盤</string>
+    <string name="ogs_review_move">拖曳以移動</string>
 </resources>

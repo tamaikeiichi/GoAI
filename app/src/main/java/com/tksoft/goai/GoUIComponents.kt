@@ -1,5 +1,13 @@
 package com.tksoft.goai
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
@@ -180,6 +188,8 @@ fun PlayerStatusSection(
     /** 考え始めた時刻 (SystemClock.uptimeMillis) と思考時間。インジケーターで思考時間の進み具合を示す */
     thinkingStartedAt: Long = 0L,
     thinkingTimeMs: Long = 0L,
+    /** OGS の対局者の往復時間 [ms]。石を緑 (短い) から黄色 (長い) の輪で囲む (null なら囲まない) */
+    latencyMs: Long? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -193,7 +203,7 @@ fun PlayerStatusSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            StoneIcon(stone, Modifier.size(18.dp))
+            LatencyStoneIcon(stone, latencyMs)
             if (flag != null) Text(flag, style = MaterialTheme.typography.bodyMedium)
             // 長い名前は流す (考え中の表示は押し出さない)
             MarqueeText(
@@ -723,4 +733,61 @@ fun NavArrow(
             modifier = Modifier.size(20.dp),
         )
     }
+}
+
+/**
+ * 対局者の石と、OGS の対局中はその左に通信の速さ (往復時間) を示すアンテナ。
+ * 往復時間が短いほど棒が多い (4本〜1本)。切断・応答なしは、棒を薄くして赤い斜線を引く (圏外)。
+ * 往復時間が分からなければ (OGS の対局でない・まだ届いていない) アンテナを出さない
+ */
+@Composable
+fun LatencyStoneIcon(stone: Stone, latencyMs: Long?, size: Dp = 18.dp) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (latencyMs != null) LatencyAntenna(latencyMs, Modifier.size(size))
+        StoneIcon(stone, Modifier.size(size))
+    }
+}
+
+/** 切断しているか応答が無いことを示す、往復時間の代わりの値 (アンテナを圏外の印にする) */
+const val LATENCY_LOST = -1L
+
+/** 往復時間を示すアンテナ (4本の棒)。latencyMs が負 (LATENCY_LOST) なら圏外の印 */
+@Composable
+fun LatencyAntenna(latencyMs: Long, modifier: Modifier = Modifier) {
+    val bars = latencyBars(latencyMs)
+    val on = MaterialTheme.colorScheme.onSurfaceVariant
+    val off = on.copy(alpha = 0.22f)
+    val lost = latencyMs < 0
+    val red = MaterialTheme.colorScheme.error
+    val label = if (lost) "offline" else "${latencyMs}ms"
+    Canvas(modifier.semantics { contentDescription = label }) {
+        val n = 4
+        val gap = this.size.width * 0.08f
+        val barW = (this.size.width - gap * (n - 1)) / n
+        val r = CornerRadius(barW * 0.3f)
+        for (i in 0 until n) {
+            // 右ほど背の高い棒
+            val h = this.size.height * (i + 1) / n
+            drawRoundRect(
+                color = if (!lost && i < bars) on else off,
+                topLeft = Offset(i * (barW + gap), this.size.height - h),
+                size = Size(barW, h),
+                cornerRadius = r,
+            )
+        }
+        if (lost) {
+            // 圏外: 左上から右下への赤い斜線
+            val w = this.size.width * 0.14f
+            drawLine(red, Offset(w, w), Offset(this.size.width - w, this.size.height - w), strokeWidth = w, cap = StrokeCap.Round)
+        }
+    }
+}
+
+/** 往復時間を棒の数 (1〜4) にする。切断・応答なし (負) は 0 */
+fun latencyBars(ms: Long): Int = when {
+    ms < 0 -> 0
+    ms <= 150 -> 4
+    ms <= 300 -> 3
+    ms <= 600 -> 2
+    else -> 1
 }
