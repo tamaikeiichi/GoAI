@@ -203,6 +203,8 @@
     <string name="ogs_review">OGS에서 리뷰</string>
     <string name="ogs_review_banner">리뷰 중</string>
     <string name="ogs_review_controller">%1$s 님이 조작 중</string>
+    <string name="ogs_review_opponent_controls">상대가 조작 중</string>
+    <string name="ogs_review_give_control">상대에게 조작권 넘기기</string>
     <string name="ogs_review_end">리뷰 종료</string>
     <string name="ogs_review_end_title">리뷰를 종료할까요?</string>
     <string name="ogs_review_end_text">OGS에서 공유 중인 리뷰에서 나갑니다. 바둑판은 그대로 남습니다.</string>

@@ -203,6 +203,8 @@
     <string name="ogs_review">在 OGS 复盘</string>
     <string name="ogs_review_banner">复盘中</string>
     <string name="ogs_review_controller">%1$s 正在操作</string>
+    <string name="ogs_review_opponent_controls">对手正在操作</string>
+    <string name="ogs_review_give_control">把操作权交给对手</string>
     <string name="ogs_review_end">结束复盘</string>
     <string name="ogs_review_end_title">要结束复盘吗？</string>
     <string name="ogs_review_end_text">将退出在 OGS 上共享的复盘。棋盘会保持原样。</string>

@@ -30,6 +30,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -66,8 +70,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun OgsReviewBanner(
     visible: Boolean,
-    /** 操作している人の名前 (自分が操作していれば null) */
-    controllerName: String?,
+    /** 「相手に操作権を渡す」「相手が操作中」など、操作権の様子 (出さなければ null) */
+    status: String?,
+    /** status のタップ (操作権を渡す・取り戻す)。null ならタップは下の盤に届く */
+    onStatusClick: (() -> Unit)?,
     /** 盤の路数 (最初の位置を石にかからない所にするため) */
     boardSize: Int,
     onClose: () -> Unit,
@@ -153,14 +159,35 @@ fun OgsReviewBanner(
                         color = contentColor,
                         maxLines = 1,
                     )
-                    if (!controllerName.isNullOrEmpty()) Text(
-                        stringResource(R.string.ogs_review_controller, controllerName),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    if (!status.isNullOrEmpty()) {
+                        if (onStatusClick != null) {
+                            // タップで操作権を渡す・取り戻すときは、押せると分かるよう小さなボタンにする
+                            FilledTonalButton(
+                                onClick = onStatusClick,
+                                shapes = ButtonDefaults.shapes(),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f),
+                                    contentColor = contentColor,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.heightIn(min = 28.dp).height(28.dp).weight(1f, fill = false),
+                            ) {
+                                Text(
+                                    status,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else Text(
+                            status,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                     FilledTonalIconButton(
                         onClick = onClose,
                         shapes = IconButtonDefaults.shapes(),

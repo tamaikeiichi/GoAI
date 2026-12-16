@@ -203,6 +203,8 @@
     <string name="ogs_review">在 OGS 覆盤</string>
     <string name="ogs_review_banner">覆盤中</string>
     <string name="ogs_review_controller">%1$s 正在操作</string>
+    <string name="ogs_review_opponent_controls">對手正在操作</string>
+    <string name="ogs_review_give_control">把操作權交給對手</string>
     <string name="ogs_review_end">結束覆盤</string>
     <string name="ogs_review_end_title">要結束覆盤嗎？</string>
     <string name="ogs_review_end_text">將退出在 OGS 上共享的覆盤。棋盤會保持原樣。</string>

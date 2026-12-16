@@ -1964,9 +1964,22 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
         // OGS のレビュー中は盤の上に「レビュー中」と、終了する × ボタンを出す
         var confirmEndReview by remember { mutableStateOf(false) }
         val review = vm.ogsReview
+        val me = vm.ogsUser?.id
+        val opponent = vm.ogsReviewOpponentId
+        // 自分が操作していれば「相手に操作権を渡す」(タップで渡す)、相手が操作していれば「相手が操作中」
+        // (自分がレビューを作った人なら、タップで取り戻す)、ほかの人が操作していればその名前
+        val reviewStatus: Pair<String, (() -> Unit)?>? = when {
+            review == null || !review.loaded || review.controllerId == 0L -> null
+            review.controllerId == me ->
+                opponent?.let { stringResource(R.string.ogs_review_give_control) to { vm.giveOgsReviewControl(it) } }
+            review.controllerId == opponent -> stringResource(R.string.ogs_review_opponent_controls) to
+                me?.takeIf { it == review.ownerId }?.let { { vm.giveOgsReviewControl(it) } }
+            else -> review.controllerName.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.ogs_review_controller, it) to null }
+        }
         OgsReviewBanner(
             visible = review != null,
-            controllerName = review?.takeIf { it.controllerId != 0L && it.controllerId != vm.ogsUser?.id }?.controllerName,
+            status = reviewStatus?.first,
+            onStatusClick = reviewStatus?.second,
             boardSize = game.size,
             onClose = { confirmEndReview = true },
             modifier = Modifier.matchParentSize(),

@@ -203,6 +203,8 @@
     <string name="ogs_review">Review on OGS</string>
     <string name="ogs_review_banner">Reviewing</string>
     <string name="ogs_review_controller">Controlled by %1$s</string>
+    <string name="ogs_review_opponent_controls">Your opponent has control</string>
+    <string name="ogs_review_give_control">Give control to your opponent</string>
     <string name="ogs_review_end">End review</string>
     <string name="ogs_review_end_title">End the review?</string>
     <string name="ogs_review_end_text">You will leave the shared review on OGS. The board stays as it is.</string>

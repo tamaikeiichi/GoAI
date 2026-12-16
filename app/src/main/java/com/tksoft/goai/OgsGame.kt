@@ -227,6 +227,8 @@ class OgsReview(val id: Long, val gameId: Long) {
     var lastPath: Pair<Int, String>? = null
     /** id → 名前 (チャットに名前が付いていないとき用) */
     val names = mutableMapOf<Long, String>()
+    /** 対局者 (黒と白) の id。自分が対局者なら、もう一方が操作権を渡す相手 */
+    var playerIds by mutableStateOf<Set<Long>>(emptySet())
     /** レビューのチャット (古い順) */
     val chat = mutableStateListOf<OgsChatLine>()
 }

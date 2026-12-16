@@ -2146,9 +2146,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             val arr = obj.optJSONArray("moves")
             moves = (0 until (arr?.length() ?: 0)).mapNotNull { i -> arr?.optJSONArray(i)?.let { OgsCoord.decodeMove(it) } }
         }
+        val ids = mutableSetOf<Long>()
         listOf("black", "white").forEach { k ->
-            obj.optJSONObject("players")?.optJSONObject(k)?.let { p -> r.names[p.optLong("id")] = p.optString("username") }
+            obj.optJSONObject("players")?.optJSONObject(k)?.let { p ->
+                r.names[p.optLong("id")] = p.optString("username")
+                p.optLong("id", 0L).takeIf { it > 0 }?.let { ids += it }
+            }
         }
+        r.playerIds = ids
         val before = currentNode.root
         val (root, line) = buildOgsLine(g, g.moves, before, trimTail = false)
         r.trunk = line
@@ -2225,6 +2230,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             if (r.chat.none { it.id == named.id }) r.chat.add(named)
         }
         (o.opt("remove-chat") as? String)?.let { id -> r.chat.removeAll { it.id == id } }
+    }
+
+    /** レビューで操作権を渡せる相手 (自分が対局者なら、もう一方の対局者)。自分が対局者でなければ null */
+    val ogsReviewOpponentId: Long?
+        get() {
+            val r = ogsReview ?: return null
+            val me = ogsUser?.id ?: return null
+            if (me !in r.playerIds) return null
+            return (r.playerIds - me).singleOrNull()
+        }
+
+    /**
+     * レビューの操作権を player に渡す (OGS のサイトの「Give Control」と同じ)。
+     * OGS では、レビューを作った人 (owner) と今操作している人だけが渡せる。今の局面も一緒に送り、渡した相手はそこから続ける。
+     * 作った人は、自分に渡せば (相手が操作していても) 操作権を取り戻せる
+     */
+    fun giveOgsReviewControl(player: Long) {
+        val r = ogsReview ?: return
+        val me = ogsUser?.id ?: return
+        if (!r.loaded || (r.controllerId != me && r.ownerId != me) || r.controllerId == player) return
+        if (!ogsConnected) { message = str(R.string.ogs_reconnecting); return }
+        val (f, m) = reviewPathOf(r, currentNode)
+        if (player == me) r.lastPath = null
+        ogs.send("review/append", JSONObject().put("review_id", r.id).put("f", f).put("m", m).put("controller", player))
     }
 
     /** レビューのチャットに書く。サーバーから返ってきたものを出すので、ここでは足さない */
