@@ -2292,6 +2292,8 @@ internal fun resultText(code: String): String {
         // 長い書き方 (B+Resign など) は SgfParser でそろえるが、以前に取り込んだ棋譜にはそのまま残っている
         detail.lowercase() in setOf("r", "resign") -> stringResource(R.string.result_resign, winner)
         detail.lowercase() in setOf("t", "time") -> stringResource(R.string.result_time, winner)
+        // 接続切れ (OGS で回線を切ったまま戻らなかった・対局を放棄した側の負け)。SGF に決まった書き方が無いのでこのアプリだけの書き方
+        detail.equals("d", true) -> stringResource(R.string.result_disconnect, winner)
         detail.lowercase() in setOf("f", "forfeit", "illegal") -> stringResource(R.string.result_forfeit, winner)
         // 数字でなければ (他のソフトの独自の書き方) 「目勝ち」を付けずにそのまま出す
         // "B+" (理由の書いていない勝ち。OGS の運営の判断などで終わった対局)

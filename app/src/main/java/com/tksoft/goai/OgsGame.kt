@@ -94,6 +94,8 @@ class OgsGame(val id: Long, val watching: Boolean = false) {
     val latencyAt = mutableMapOf<Long, Long>()
     /** 切断して、自動で投了になるのを待っている対局者 (id → 投了になる時刻)。つなぎ直すと消える */
     val autoResign = mutableStateMapOf<Long, Long>()
+    /** 終局後の対局者が OGS にオンラインか (user/state で届く。対局者の id → オンラインか)。届くまでは無い */
+    val online = mutableStateMapOf<Long, Boolean>()
     /** この対局の棋譜の根 (ほかの棋譜の木を使い回さないよう、この対局で作ったものだけを続ける) */
     var root: GoNode? = null
 

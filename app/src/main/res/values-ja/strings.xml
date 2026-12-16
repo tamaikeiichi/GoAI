@@ -20,6 +20,7 @@
     <string name="result_draw">持碁</string>
     <string name="result_resign">%1$sの中押し勝ち</string>
     <string name="result_time">%1$sの時間切れ勝ち</string>
+    <string name="result_disconnect">%1$sの接続切れ勝ち</string>
     <string name="result_forfeit">%1$sの反則勝ち</string>
     <string name="result_points">%1$sの %2$s 目勝ち</string>
     <string name="result_win">%1$sの勝ち</string>

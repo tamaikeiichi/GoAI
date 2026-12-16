@@ -20,6 +20,7 @@
     <string name="result_draw">和棋</string>
     <string name="result_resign">%1$s中盤勝</string>
     <string name="result_time">%1$s超時勝</string>
+    <string name="result_disconnect">%1$s斷線勝</string>
     <string name="result_forfeit">%1$s犯規勝</string>
     <string name="result_points">%1$s勝 %2$s 目</string>
     <string name="result_win">%1$s勝</string>

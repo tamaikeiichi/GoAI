@@ -82,8 +82,9 @@ data class OgsGameSummary(
             val outcome = o.optString("outcome")
             val detail = when {
                 outcome.equals("Resignation", true) -> "R"
-                // 回線を切ったまま戻らない・対局を放棄した側は、持ち時間が切れて負けになるので時間切れにする
-                outcome.equals("Timeout", true) || outcome.contains("Disconnect", true) || outcome.contains("Abandon", true) -> "T"
+                outcome.equals("Timeout", true) -> "T"
+                // 回線を切ったまま戻らない・対局を放棄した側の負けは、時間切れと分けて接続切れ (D) にする
+                outcome.contains("Disconnect", true) || outcome.contains("Abandon", true) -> "D"
                 // "3.5 points"
                 outcome.endsWith("points", true) -> outcome.substringBefore(' ').toDoubleOrNull()?.let { fmtPoints(it) }
                 // 運営の判断などの珍しい終わり方は、反則とは限らないので勝ちだけ書く (SGF の "B+")

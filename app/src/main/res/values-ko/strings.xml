@@ -20,6 +20,7 @@
     <string name="result_draw">무승부 (빅)</string>
     <string name="result_resign">%1$s 불계승</string>
     <string name="result_time">%1$s 시간승</string>
+    <string name="result_disconnect">%1$s 접속 끊김승</string>
     <string name="result_forfeit">%1$s 반칙승</string>
     <string name="result_points">%1$s %2$s집 승</string>
     <string name="result_win">%1$s 승</string>
