@@ -783,11 +783,14 @@ fun LatencyAntenna(latencyMs: Long, modifier: Modifier = Modifier) {
     }
 }
 
-/** 往復時間を棒の数 (1〜4) にする。切断・応答なし (負) は 0 */
+/**
+ * 往復時間を棒の数 (1〜4) にする。切断・応答なし (負) は 0。
+ * OGS のサーバーは米国にあり、日本から一番よい回線でも 180ms ほどかかるので、それが4本になるようにする
+ */
 fun latencyBars(ms: Long): Int = when {
     ms < 0 -> 0
-    ms <= 150 -> 4
-    ms <= 300 -> 3
-    ms <= 600 -> 2
+    ms <= 250 -> 4
+    ms <= 500 -> 3
+    ms <= 1000 -> 2
     else -> 1
 }
