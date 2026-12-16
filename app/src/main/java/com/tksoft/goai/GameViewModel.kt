@@ -1652,7 +1652,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         if (g != null) sendGameConnect(g.id)
         else if (ogsSearching) ogsSearchUuid?.let { sendFindMatch(it) }
         // 終わった対局のチャットと、対局者がオンラインかも受け取り直す
-        ogsFinishedGame?.let { sendGameConnect(it.id); sendOgsUserMonitor(it) }
+        ogsFinishedGame?.let { sendGameConnect(it.id); joinOgsGameRoom(it) }
     }
 
     override fun onOgsEvent(command: String, data: Any?) {
@@ -1666,13 +1666,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                 startOgsGame(obj.getLong("game_id"))
             }
             "active-bots" -> (data as? JSONObject)?.let { ogsBots = OgsBots.parseList(it) }
-            // 終局後の対局者がオンラインか ({"<id>": 1 / 0})
-            "user/state" -> (data as? JSONObject)?.let { o ->
+            // 終局後の対局の部屋に入った人・出た人。入った直後には、そのとき部屋にいる人の一覧が届く
+            "chat-join" -> (data as? JSONObject)?.let { o ->
                 val g = ogsFinishedGame ?: return
-                o.keys().forEach { key ->
-                    val id = key.toLongOrNull() ?: return@forEach
-                    if (id == g.blackId || id == g.whiteId) g.online[id] = o.optInt(key, 0) != 0
+                if (o.optString("channel") != ogsGameRoom(g)) return
+                val users = o.optJSONArray("users") ?: return
+                val ids = (0 until users.length()).mapNotNull { users.optJSONObject(it)?.optLong("id", 0L)?.takeIf { id -> id > 0 } }
+                val first = g.inRoom.isEmpty()
+                for (id in listOf(g.blackId, g.whiteId)) {
+                    if (id in ids) g.inRoom[id] = true
+                    // 最初の一覧に入っていない対局者は、もう部屋にいない
+                    else if (first) g.inRoom[id] = false
                 }
+            }
+            "chat-part" -> (data as? JSONObject)?.let { o ->
+                val g = ogsFinishedGame ?: return
+                if (o.optString("channel") != ogsGameRoom(g)) return
+                val id = o.optJSONObject("user")?.optLong("id", 0L) ?: return
+                if (id == g.blackId || id == g.whiteId) g.inRoom[id] = false
             }
             "automatch/entry" -> {
                 if ((data as? JSONObject)?.optString("uuid") == ogsSearchUuid && ogsSearching) ogsSearchConfirmed = true
@@ -1815,19 +1826,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     val ogsChatGame: OgsGame?
         get() = ogsGame ?: ogsFinishedGame?.takeIf { it.root != null && it.root === currentNode.root }
 
+    private fun ogsGameRoom(g: OgsGame) = "game-${g.id}"
+
     /**
-     * 終局後の対局者が OGS にオンラインかを知らせてもらう (user/state で届く)。
-     * オンラインのあいだはアンテナを立てたままにし (レビューに誘える)、オフラインになったら圏外の印にする
+     * 終局後、対局の部屋 (チャットのチャンネル game-<id>) に入り、対局者が部屋にいるか (chat-join / chat-part) を知らせてもらう。
+     * 部屋にいるあいだはアンテナを立てたままにし、出ていったら圏外の印にする。つなぎ直したら入り直す (一覧も届き直す)
      */
-    private fun sendOgsUserMonitor(g: OgsGame) {
-        val ids = listOf(g.blackId, g.whiteId).filter { it > 0 && it != ogsUser?.id }
-        if (ids.isNotEmpty()) ogs.send("user/monitor", JSONObject().put("user_ids", org.json.JSONArray(ids)))
+    private fun joinOgsGameRoom(g: OgsGame) {
+        g.inRoom.clear()
+        ogs.send("chat/join", JSONObject().put("channel", ogsGameRoom(g)))
     }
 
     /** 終わった対局のチャットを閉じて、OGS から切る */
     fun closeOgsFinishedChat() {
         val g = ogsFinishedGame ?: return
         ogsFinishedGame = null
+        ogs.send("chat/part", JSONObject().put("channel", ogsGameRoom(g)))
         ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
         disconnectOgsLater()
     }
@@ -2519,7 +2533,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         g.phase = OgsPhase.FINISHED
         if (code != null) {
             ogsFinishedGame = g
-            sendOgsUserMonitor(g)
+            joinOgsGameRoom(g)
         }
         else ogs.send("game/disconnect", JSONObject().put("game_id", g.id))
         if (g.watching) watchedRoot = currentNode.root
@@ -2621,7 +2635,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
 
     /**
      * 終局後 (チャットをつないでいるあいだ) のアンテナ。往復時間はもう届かないので、対局中に最後に届いた時間を出したままにし、
-     * 対局者が OGS からいなくなったら圏外の印にする。自分は対局中と同じくこのアプリで測った時間
+     * 対局者が対局の部屋から出ていったら圏外の印にする。自分は対局中と同じくこのアプリで測った時間
      */
     private fun ogsFinishedLatency(g: OgsGame, color: Stone): Long? {
         val id = g.idOf(color)
@@ -2629,7 +2643,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             if (!ogsConnected) return LATENCY_LOST
             return ogs.latencyMs.takeIf { it > 0 }
         }
-        if (g.online[id] == false) return LATENCY_LOST
+        if (g.inRoom[id] == false) return LATENCY_LOST
         return g.latencies[id]
     }
 
