@@ -1,5 +1,7 @@
-• New "OGS profile" in the menu: see your rating history per board size as a chart, and filter your past games by wins and losses.
-• New "Review on OGS" in the menu: study a finished OGS game together with your opponent or spectators and chat while you do.
-• Chat stays open after an OGS game ends.
-• Players' connection quality is shown as signal bars during OGS games and while watching.
+• OGS profile: rating chart per board size and past games.
+• Review on OGS: study finished games with others and chat.
+• Chat stays open after OGS games.
+• Signal bars show players' connection, also after the game while chatting.
+• Win by disconnection is now shown separately.
+• Hand over and take back control in OGS reviews.
 • Text that does not fit now scrolls.
