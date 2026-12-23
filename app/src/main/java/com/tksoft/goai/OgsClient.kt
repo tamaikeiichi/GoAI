@@ -497,6 +497,17 @@ class OgsClient(
         fetchJson("$OGS_HOST/api/v1/games/$id", cookies)
     }
 
+    /** 対局のレビューの一覧 (レビューの id と作った人の id。古い順とは限らない) */
+    suspend fun fetchGameReviews(gameId: Long): List<Pair<Long, Long>> = withContext(Dispatchers.IO) {
+        val cookies = runCatching { CookieManager.getInstance().getCookie(OGS_HOST) }.getOrNull()
+        val results = fetchJson("$OGS_HOST/api/v1/games/$gameId/reviews?page_size=100", cookies).optJSONArray("results")
+        (0 until (results?.length() ?: 0)).mapNotNull { i ->
+            val o = results?.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optLong("id", 0L).takeIf { it > 0 } ?: return@mapNotNull null
+            id to (o.optJSONObject("owner")?.optLong("id", 0L) ?: 0L)
+        }
+    }
+
     /**
      * ログイン中のセッションで、REST に書き込む (POST・DELETE) リクエストを作る。
      * OGS (Django) は書き込みに CSRF トークン (クッキーの csrftoken と同じ値のヘッダー) と Referer を求める

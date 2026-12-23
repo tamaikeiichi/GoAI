@@ -147,8 +147,6 @@ private const val OGS_SILENT_MS = 10_000L
 private const val OGS_PEER_SILENT_MS = 20_000L
 /** 自分の往復時間を OGS に知らせる間隔 (ogsTick の 250ms ごとの回数。20回で5秒) */
 private const val OGS_LATENCY_TICKS = 20
-/** レビューを始めるとき、対局の情報を待つ時間 */
-private const val OGS_REVIEW_WAIT_MS = 15_000L
 
 class GameViewModel(application: Application) : AndroidViewModel(application), OgsClient.Listener {
     // 盤の大きさによって使うネットが違うので、ネットを変えるときはエンジンを作り直す
@@ -2005,8 +2003,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         private set
     /** ログインしてからレビューを始める対局 */
     private var ogsLoginForReview: Long? = null
-    /** レビューを始めるために game/connect で待っている対局の gamedata */
-    private var ogsReviewGameData: Pair<Long, kotlinx.coroutines.CompletableDeferred<JSONObject>>? = null
     private var ogsReviewSyncJob: Job? = null
     /** レビューのために OGS につないでいるか (つないでいるあいだは切らない) */
     private val ogsReviewBusy: Boolean get() = ogsReview != null || ogsReviewStarting
@@ -2039,24 +2035,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
                 }
                 message = str(R.string.ogs_review_starting)
                 ogs.connect()
-                // 対局の gamedata の reviews に、この対局のレビュー (id → 作った人) が入っている
-                val wait = kotlinx.coroutines.CompletableDeferred<JSONObject>()
-                ogsReviewGameData = gameId to wait
-                ogs.send("game/connect", JSONObject().put("game_id", gameId).put("chat", false))
-                val data = try {
-                    kotlinx.coroutines.withTimeout(OGS_REVIEW_WAIT_MS) { wait.await() }
-                } finally {
-                    ogsReviewGameData = null
-                    ogs.send("game/disconnect", JSONObject().put("game_id", gameId))
-                }
-                val players = listOf("black", "white").mapNotNull { data.optJSONObject("players")?.optJSONObject(it)?.optLong("id", 0L) }
-                    .filter { it > 0 }.toSet() + user.id
-                val reviews = data.optJSONObject("reviews")
+                // 対局者とレビューの一覧は REST で読む。終局後のチャットでつないだままの対局に game/connect し直しても
+                // gamedata は送り直されず、待ちきれずに失敗していた (切ると終局後のチャットも切れてしまう)
+                val game = ogs.fetchGame(gameId)
+                val players = listOf("black", "white").map { game.optLong(it, 0L) }.filter { it > 0 }.toSet() + user.id
                 // 対局者のレビューのうち一番新しいもの (相手が始めていればそこで一緒に検討する)
-                val existing = reviews?.keys()?.asSequence()?.mapNotNull { k ->
-                    val owner = OgsReviewPath.player(reviews.opt(k))?.first
-                    k.toLongOrNull()?.takeIf { owner in players }
-                }?.maxOrNull()
+                val existing = ogs.fetchGameReviews(gameId).filter { (_, owner) -> owner in players }.maxOfOrNull { it.first }
                 val reviewId = existing ?: ogs.createReview(gameId)
                 beginOgsReview(OgsReview(reviewId, gameId))
             } catch (e: Exception) {
@@ -2174,12 +2158,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
 
     /** レビューのイベントなら扱って true */
     private fun onOgsReviewEvent(command: String, data: Any?): Boolean {
-        ogsReviewGameData?.let { (gid, wait) ->
-            if (command == "game/$gid/gamedata") {
-                (data as? JSONObject)?.let { wait.complete(it) }
-                return true
-            }
-        }
         val r = ogsReview ?: return false
         val prefix = "review/${r.id}/"
         if (!command.startsWith(prefix)) return false
