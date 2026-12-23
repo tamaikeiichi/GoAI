@@ -201,6 +201,7 @@
     <string name="ogs_profile_wins">승</string>
     <string name="ogs_profile_losses">패</string>
     <string name="ogs_review">OGS에서 리뷰</string>
+    <string name="ogs_review_short">리뷰</string>
     <string name="ogs_review_banner">리뷰 중</string>
     <string name="ogs_review_controller">%1$s 님이 조작 중</string>
     <string name="ogs_review_opponent_controls">상대가 조작 중</string>

@@ -201,6 +201,7 @@
     <string name="ogs_profile_wins">Won</string>
     <string name="ogs_profile_losses">Lost</string>
     <string name="ogs_review">Review on OGS</string>
+    <string name="ogs_review_short">Review</string>
     <string name="ogs_review_banner">Reviewing</string>
     <string name="ogs_review_controller">Controlled by %1$s</string>
     <string name="ogs_review_opponent_controls">Your opponent has control</string>

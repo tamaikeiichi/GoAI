@@ -201,6 +201,7 @@
     <string name="ogs_profile_wins">勝</string>
     <string name="ogs_profile_losses">負</string>
     <string name="ogs_review">在 OGS 覆盤</string>
+    <string name="ogs_review_short">覆盤</string>
     <string name="ogs_review_banner">覆盤中</string>
     <string name="ogs_review_controller">%1$s 正在操作</string>
     <string name="ogs_review_opponent_controls">對手正在操作</string>

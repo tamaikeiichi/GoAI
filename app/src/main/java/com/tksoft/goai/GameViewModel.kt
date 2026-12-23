@@ -2001,6 +2001,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     /** レビューを始めている途中 (対局の情報を受け取り、レビューを作って、つなぐまで) */
     var ogsReviewStarting by mutableStateOf(false)
         private set
+    /** 「レビューを終了しますか？」を出しているか (盤の上の × と、下のボタンのどちらからでも出す) */
+    var ogsConfirmEndReview by mutableStateOf(false)
     /** ログインしてからレビューを始める対局 */
     private var ogsLoginForReview: Long? = null
     private var ogsReviewSyncJob: Job? = null

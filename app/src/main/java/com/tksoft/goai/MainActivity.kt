@@ -1962,7 +1962,6 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
         }
         PassPopup(vm.passNotice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
         // OGS のレビュー中は盤の上に「レビュー中」と、終了する × ボタンを出す
-        var confirmEndReview by remember { mutableStateOf(false) }
         val review = vm.ogsReview
         val me = vm.ogsUser?.id
         val opponent = vm.ogsReviewOpponentId
@@ -1981,12 +1980,12 @@ private fun Board(vm: GameViewModel, modifier: Modifier) {
             status = reviewStatus?.first,
             onStatusClick = reviewStatus?.second,
             boardSize = game.size,
-            onClose = { confirmEndReview = true },
+            onClose = { vm.ogsConfirmEndReview = true },
             modifier = Modifier.matchParentSize(),
         )
-        if (confirmEndReview && review != null) OgsReviewEndDialog(
-            onConfirm = { confirmEndReview = false; vm.endOgsReview() },
-            onDismiss = { confirmEndReview = false },
+        if (vm.ogsConfirmEndReview && review != null) OgsReviewEndDialog(
+            onConfirm = { vm.ogsConfirmEndReview = false; vm.endOgsReview() },
+            onDismiss = { vm.ogsConfirmEndReview = false },
         )
         // 読み込み中は bottomBar のボタン (「準備中」) で分かるので、盤には起動に失敗したときだけ出す
         when (val s = vm.engineStatus) {
@@ -2151,7 +2150,19 @@ private fun BottomButtons(vm: GameViewModel, onResign: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BarButton(
+        // 終わった OGS の対局の棋譜では、クリップボードからの読み込みの代わりにレビューを始める・終えるボタンを置く
+        if (vm.ogsReview != null) BarButton(
+            icon = { Icon(Icons.Outlined.RateReview, stringResource(R.string.ogs_review_end)) },
+            label = stringResource(R.string.ogs_review_end),
+            enabled = true,
+            highlighted = true,
+            onClick = { vm.ogsConfirmEndReview = true },
+        ) else if (vm.ogsGame == null && vm.ogsReviewableGameId() != null) BarButton(
+            icon = { Icon(Icons.Outlined.RateReview, stringResource(R.string.ogs_review)) },
+            label = stringResource(R.string.ogs_review_short),
+            enabled = !vm.ogsReviewStarting && !vm.thinking,
+            onClick = vm::onOgsReview,
+        ) else BarButton(
             icon = { Icon(Icons.Outlined.ContentPaste, stringResource(R.string.action_load_from_clipboard_desc)) },
             label = stringResource(R.string.action_load_from_clipboard_label),
             enabled = !vm.thinking && vm.ogsGame == null,

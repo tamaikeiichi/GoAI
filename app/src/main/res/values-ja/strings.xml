@@ -201,6 +201,7 @@
     <string name="ogs_profile_wins">勝ち</string>
     <string name="ogs_profile_losses">負け</string>
     <string name="ogs_review">OGSでレビュー</string>
+    <string name="ogs_review_short">レビュー</string>
     <string name="ogs_review_banner">レビュー中</string>
     <string name="ogs_review_controller">%1$sさんが操作中</string>
     <string name="ogs_review_opponent_controls">相手が操作中</string>
