@@ -188,6 +188,11 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    constraints {
+        implementation(libs.androidx.fragment) {
+            because("camera-view が古い fragment 1.1.0 を連れてきて、Google Play に古い SDK と警告される")
+        }
+    }
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
