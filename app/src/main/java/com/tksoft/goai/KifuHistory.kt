@@ -28,6 +28,13 @@ object KifuJson {
     fun toJson(r: KifuRecord): JSONObject = JSONObject().apply {
         put("size", r.root.game.size)
         put("handicap", JSONArray().apply { r.root.game.handicapStones.forEach { (x, y) -> put(JSONArray(listOf(x, y))) } })
+        // 途中の局面から始まる棋譜 (写真から読み込んだものなど) の白石と手番
+        if (r.root.game.isSetup) {
+            put("setupWhite", JSONArray().apply { r.root.game.whiteStones.forEach { (x, y) -> put(JSONArray(listOf(x, y))) } })
+            put("first", r.root.game.firstToPlay.gtp)
+            put("captures", r.root.game.startCaptures)
+            put("capturesEach", r.root.game.startCapturesEach)
+        }
         put("komi", r.komi)
         put("rules", r.rules.name)
         put("black", r.blackName)
@@ -93,9 +100,15 @@ object KifuJson {
 
     fun fromJson(o: JSONObject): KifuRecord {
         val size = o.optInt("size", 9)
-        val hArr = o.optJSONArray("handicap") ?: JSONArray()
-        val handicap = (0 until hArr.length()).map { hArr.getJSONArray(it).let { p -> p.getInt(0) to p.getInt(1) } }
-        val root = GoNode(GoGame(size, handicap))
+        fun points(key: String): List<Pair<Int, Int>> {
+            val a = o.optJSONArray(key) ?: JSONArray()
+            return (0 until a.length()).map { a.getJSONArray(it).let { p -> p.getInt(0) to p.getInt(1) } }
+        }
+        val handicap = points("handicap")
+        val root = GoNode(
+            if (o.has("first")) GoGame(size, handicap, points("setupWhite"), if (o.getString("first") == "W") Stone.WHITE else Stone.BLACK, o.optInt("captures"), o.optInt("capturesEach"))
+            else GoGame(size, handicap)
+        )
         readNode(root, o.getJSONObject("root"))
         return KifuRecord(
             root = root,
@@ -466,7 +479,7 @@ object KifuHistoryManager {
             try {
                 if (entries.size >= MAX_ENTRIES) { overflow++; return }
                 val loaded = SgfParser.parse(SgfParser.decode(bytes))
-                if (loaded.root.children.isEmpty()) throw IllegalArgumentException("no moves")
+                if (loaded.root.children.isEmpty() && !loaded.root.game.isSetup) throw IllegalArgumentException("no moves")
 
                 // このアプリで書き出した棋譜はファイル名が id (保存した時刻のミリ秒)。
                 // 他のソフトの棋譜 (ファイル名は対局番号など) は、対局日 (DT) を保存日時とみなし、一覧で日付順に並ぶようにする

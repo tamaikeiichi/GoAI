@@ -32,8 +32,8 @@ android {
         applicationId = "com.tksoft.goai"
         minSdk = 24
         targetSdk = 37
-        versionCode = 15
-        versionName = "0.7.1"
+        versionCode = 16
+        versionName = "0.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -184,6 +184,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     // OGS (online-go.com) との通信 (REST と WebSocket)
     implementation(libs.okhttp)
+    // 盤を撮って局面を読み取る画面
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

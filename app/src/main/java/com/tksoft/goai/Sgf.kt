@@ -16,10 +16,16 @@ object Sgf {
         r.gameDate?.let { sb.append("DT[${escape(it)}]") }
         if (r.blackName.isNotEmpty()) sb.append("PB[${escape(r.blackName)}]")
         if (r.whiteName.isNotEmpty()) sb.append("PW[${escape(r.whiteName)}]")
+        if (game.handicapCount > 0) sb.append("HA[${game.handicapCount}]")
         if (game.handicapStones.isNotEmpty()) {
-            sb.append("HA[${game.handicapStones.size}]AB")
+            sb.append("AB")
             game.handicapStones.forEach { (x, y) -> sb.append("[${coord(x, y)}]") }
         }
+        if (game.whiteStones.isNotEmpty()) {
+            sb.append("AW")
+            game.whiteStones.forEach { (x, y) -> sb.append("[${coord(x, y)}]") }
+        }
+        if (game.isSetup) sb.append("PL[${game.firstToPlay.gtp}]")
         KifuHistoryManager.mainLineResult(root).takeIf { it.isNotEmpty() }?.let { sb.append("RE[$it]") }
         r.timeSettings?.mainTimeSec?.let { sb.append("TM[${KifuTime.sgfNumber(it)}]") }
         r.timeSettings?.overtime?.let { sb.append("OT[${escape(it)}]") }

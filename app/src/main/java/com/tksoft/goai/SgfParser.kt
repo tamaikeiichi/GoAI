@@ -6,7 +6,7 @@ import java.nio.charset.CodingErrorAction
 
 /**
  * SGF (囲碁の棋譜) を読み込んで樹形図にする。変化図は分岐になる。
- * 9路盤で、最初に置かれている石が黒だけ (置碁) のものに対応する
+ * 最初に置かれている石 (AB・AW) と手番 (PL) も読むので、途中の局面から始まる棋譜や詰碁も読める
  */
 object SgfParser {
     class Loaded(
@@ -45,18 +45,33 @@ object SgfParser {
     fun looksLikeSgf(text: String): Boolean = startIndex(text) >= 0
 
     fun parse(text: String): Loaded {
-        val start = startIndex(text)
-        if (start < 0) throw IllegalArgumentException("not SGF")
-        val p = Reader(text, start)
+        val at = startIndex(text)
+        if (at < 0) throw IllegalArgumentException("not SGF")
+        val p = Reader(text, at)
         val tree = p.readGameTree() ?: throw IllegalArgumentException("empty SGF")
         val props = tree.props
         val size = props["SZ"]?.firstOrNull()?.trim()?.toIntOrNull() ?: 19
         if (size !in BOARD_SIZES) throw IllegalArgumentException("board size $size is not supported")
-        if (props["AW"] != null) throw IllegalArgumentException("setup stones (AW) are not supported")
-        val handicap = props["AB"].orEmpty().flatMap { expandPoints(it) }
-        val root = GoNode(GoGame(size, handicap))
+        fun setup(key: String) = props[key].orEmpty().flatMap { expandPoints(it) }.distinct().onEach { (x, y) ->
+            if (x !in 0 until size || y !in 0 until size) throw IllegalArgumentException("setup stone out of the board")
+        }
+        val white = setup("AW")
+        val black = setup("AB") - white.toSet()
         // 根のノードに手が書かれていることもある
         val firstNodes = if (props["B"] != null || props["W"] != null) listOf(tree) else tree.children
+        // 手番は、最初の手があればその色。無ければ PL
+        val first = when {
+            firstNodes.any { it.props["B"] != null } -> Stone.BLACK
+            firstNodes.any { it.props["W"] != null } -> Stone.WHITE
+            else -> when (props["PL"]?.firstOrNull()?.trim()?.firstOrNull()?.uppercaseChar()) {
+                'B', '1' -> Stone.BLACK
+                'W', '2' -> Stone.WHITE
+                else -> null
+            }
+        }
+        val start = if (first == null) GoGame(size, black, white) else GoGame(size, black, white, first)
+        if (start.board.stonesWithoutLiberties().isNotEmpty()) throw IllegalArgumentException("setup stones without liberties")
+        val root = GoNode(start)
         firstNodes.forEach { addMoves(root, it) }
 
         val result = props["RE"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }

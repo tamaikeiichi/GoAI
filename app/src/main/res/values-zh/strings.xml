@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">围棋棋谱分析+OGS</string>
+    <string name="app_name">围棋棋谱分析 GoAI+OGS</string>
     <string name="pass">停一手</string>
     <string name="pass_black">黑方停一手</string>
     <string name="pass_white">白方停一手</string>
@@ -216,4 +216,33 @@
     <string name="ogs_review_failed">无法开始复盘：%1$s</string>
     <string name="ogs_review_chat_hint">给复盘发消息</string>
     <string name="ogs_review_move">拖动以移动</string>
+    <string name="menu_import_image">从照片或截图读取局面</string>
+    <string name="menu_import_camera">用相机拍摄读取局面</string>
+    <string name="import_title">从图片读取局面</string>
+    <string name="import_hint">将四个圆圈对准棋盘四角的交叉点,并确认路数</string>
+    <string name="import_failed">无法读取图片</string>
+    <string name="import_recognize">读取</string>
+    <string name="camera_shutter">拍摄</string>
+    <string name="position_source_image">读取的图片</string>
+    <string name="position_hide_image">关闭图片</string>
+    <string name="position_show_image">图片</string>
+    <string name="position_hint">点击交叉点,依次切换为空、黑、白。\"?\"表示不确定的点</string>
+    <string name="position_black_to_play">黑方行棋</string>
+    <string name="position_white_to_play">白方行棋</string>
+    <string name="position_captures_black">提子差:黑 +%1$d</string>
+    <string name="position_captures_white">提子差:白 +%1$d</string>
+    <string name="position_captures_even">提子差:无</string>
+    <string name="position_captures_estimated">根据棋子数和轮到谁下推算</string>
+    <string name="position_captures_note">用于日本规则的目数计算</string>
+    <string name="position_captures_more_white">增加白方提子</string>
+    <string name="position_captures_more_black">增加黑方提子</string>
+    <string name="position_back">调整边框</string>
+    <string name="position_done">完成</string>
+    <string name="position_no_liberties">带标记的棋子没有气</string>
+    <string name="position_komi">贴目:%1$s</string>
+    <string name="position_komi_less">减少贴目</string>
+    <string name="position_komi_more">增加贴目</string>
+    <string name="searching_board">正在寻找棋盘…</string>
+    <string name="position_captures_by_black">黑方提子:%1$d</string>
+    <string name="position_captures_by_white">白方提子:%1$d</string>
 </resources>

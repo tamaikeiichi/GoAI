@@ -19,6 +19,7 @@ The screen layout (buttons at the bottom, menu at the top left, principal variat
 - Game tree (variations) with an evaluation graph: a win rate bar chart (darker toward the top and bottom edges from the center) overlaid with a score line (red, clipped at 20 points). The "Main line" button returns to the main line
 - Menu: New board, Delete last move, Undo delete (any number of steps), Delete branches, Score the position, Pass and more. You can also maximize the board
 - Tap a player's name to edit it. If the game record has time settings, time used and time left are shown
+- Read a position from an image: recognizes the stones in a photo, a screenshot or the camera view (processed on the device). You can also share an image from another app. Choose whose turn it is and the komi; the difference in prisoners is estimated from the stone counts and can be adjusted
 - Past games: games are saved automatically after every move. Search and delete (deleted games can be restored from the trash for 24 hours).
   Export SGF files as a ZIP. Import from SGF files, archives (ZIP, tar.gz, tar.bz2) and folders (including subfolders).
   Load SGF from the clipboard, share or copy SGF. SGF files shared from other apps, and URLs of game record pages, can also be opened

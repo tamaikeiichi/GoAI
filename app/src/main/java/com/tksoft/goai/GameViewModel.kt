@@ -225,6 +225,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     var autoAnalyzing by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
+    /** 画像からの局面の読み込みの途中。文字の大きさなどを変えて画面が作り直されても続けられるよう、ここに置く */
+    var importStep by mutableStateOf<ImportStep?>(null)
+    /** ほかのアプリから「共有」された盤の画像。画面が受け取ったら null に戻す */
+    var sharedImage by mutableStateOf<android.net.Uri?>(null)
 
     /** パスが打たれたら盤の上に「黒番パス」などを少しの間出す。同じ色が続けてパスしても出し直せるよう、毎回新しく作る */
     class PassNotice(val color: Stone)
@@ -397,7 +401,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         engineGame = null
         gtp.send("boardsize $size")
         gtp.send("kata-set-rules ${s.rules.gtp}")
-        gtp.send("komi ${s.komi}")
+        // 写真から読み込んだ局面では、それまでのアゲハマの差をコミに足して伝える (エンジンは置いた石より前のことを知らない)。
+        // 中国ルール・AGA ルールは盤上の石と地だけで数えるので要らない
+        val captures = if (s.rules == Rules.JAPANESE) game.startCaptures else 0
+        gtp.send("komi ${s.komi - captures}")
         // AI の手は思考時間だけで止める (探索数では止めない)。いつも最善手を選ぶ
         gtp.send("kata-set-param maxVisits 1000000")
         gtp.send("kata-set-param maxTime ${s.analysisTimeMs / 1000.0}")
@@ -786,7 +793,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             boardSize = loaded.root.game.size,
             komi = loaded.komi ?: settings.komi,
             rules = loaded.rules ?: settings.rules,
-            handicap = loaded.root.game.handicapStones.size,
+            handicap = loaded.root.game.handicapCount,
         ).also { saveSettings(it) }
         // 読み込んだ直後は、初手から並べて見られるよう棋譜のスタート (初手の前) を示す
         currentNode = loaded.root
@@ -795,6 +802,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         gameDate = loaded.date
         timeSettings = loaded.timeSettings
         historyId = null
+        saveKifu()
+        viewModelScope.launch {
+            analysisJob?.join()
+            configureEngine()
+        }
+    }
+
+    /** 読み取った局面のこみの初めの値。今の設定には前の碁のこみが残っているので使わず、その路数の標準にする */
+    fun komiForPosition(size: Int): Double = settings.rules.defaultKomi(size)
+
+    /** 写真やスクショから読み取った局面を、新しい棋譜の始まりにする。手を打つ前でも「過去の棋譜」に残す */
+    fun loadPosition(start: GoGame, komi: Double) {
+        if (thinking || blockedByOgs()) return
+        saveKifu()
+        stopAnalysis()
+        humanColor = null
+        clearAnalysis()
+        engineGame = null
+        settings = settings.copy(boardSize = start.size, komi = komi, handicap = start.handicapCount).also { saveSettings(it) }
+        currentNode = GoNode(start)
+        blackName = str(R.string.default_black_name)
+        whiteName = str(R.string.default_white_name)
+        gameDate = null
+        timeSettings = null
+        historyId = KifuHistoryManager.newId().also { prefs.edit().putString("history_id", it).apply() }
         saveKifu()
         viewModelScope.launch {
             analysisJob?.join()
@@ -1033,13 +1065,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     private suspend fun syncEngine(target: GoGame) {
         val sent = engineGame
         val moves = target.moves
-        val prefixOk = sent != null && sent.handicapStones == target.handicapStones &&
+        val prefixOk = sent != null && sent.sameStart(target) &&
             sent.moves.size <= moves.size && moves.subList(0, sent.moves.size) == sent.moves
         val toSend = if (prefixOk) {
             moves.drop(sent!!.moves.size)
         } else {
             gtp.send("clear_board")
-            if (target.handicapStones.isNotEmpty()) {
+            if (target.isSetup) {
+                fun stones(color: Stone, points: List<Pair<Int, Int>>) =
+                    points.map { "${color.gtp} ${GtpCoord.toGtp(Move.Play(it.first, it.second), target.size)}" }
+                val r = gtp.send("set_position " +
+                    (stones(Stone.BLACK, target.handicapStones) + stones(Stone.WHITE, target.whiteStones)).joinToString(" "))
+                if (!r.ok) Log.w("GoAI", "engine rejected position: ${r.text}")
+            } else if (target.handicapStones.isNotEmpty()) {
                 gtp.send("set_free_handicap " + target.handicapStones.joinToString(" ") {
                     GtpCoord.toGtp(Move.Play(it.first, it.second), target.size)
                 })
@@ -1096,7 +1134,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         clearAnalysis()
         engineGame = null
         settings = settings.copy(
-            boardSize = r.root.game.size, komi = r.komi, rules = r.rules, handicap = r.root.game.handicapStones.size,
+            boardSize = r.root.game.size, komi = r.komi, rules = r.rules, handicap = r.root.game.handicapCount,
         )
             .also { saveSettings(it) }
         // 開いた直後は、初手から並べて見られるよう棋譜のスタート (初手の前) を示す
@@ -2151,7 +2189,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             clearAnalysis()
             historyId = null
             prefs.edit().remove("history_id").apply()
-            settings = settings.copy(boardSize = width, handicap = root.game.handicapStones.size).also { saveSettings(it) }
+            settings = settings.copy(boardSize = width, handicap = root.game.handicapCount).also { saveSettings(it) }
             currentNode = line.last()
             saveKifu()
             historyId?.let { prefs.edit().putString("ogs_kifu_${r.gameId}", it).apply() }
@@ -2426,7 +2464,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             if (trimTail) n.children.removeAll { !it.isPvBranch }
             return line
         }
-        val reuse = existing?.takeIf { it.game.size == g.size && it.game.handicapStones == stones }
+        val reuse = existing?.takeIf { it.game.size == g.size && it.game.handicapStones == stones && !it.game.isSetup }
         reuse?.let { r -> build(r)?.let { return r to it } }
         val r = GoNode(GoGame(g.size, stones))
         return r to build(r)!!

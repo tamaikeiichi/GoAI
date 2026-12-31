@@ -1,5 +1,5 @@
 Privacy Policy for GoAI
-Last Updated: November 22, 2026
+Last Updated: December 31, 2026
 
 (日本語は英語の後にあります)
 
@@ -11,6 +11,8 @@ The Developer does not collect any personally identifiable information, and the 
 The following data is stored only on the User's device, in the App's private storage:
 - Settings: board size, rules, komi, handicap, think time, stone placement method, and similar options.
 - Game records: the games the User plays or loads, including the player names the User enters and the analysis results (win rate and score), kept as the game history.
+
+When the User chooses a photo or screenshot, or takes a picture of a board with the camera, to read a position from it, the image is processed entirely on the User's device. It is not sent anywhere, and the App does not save it; only the position that was read is kept as a game record.
 
 The Developer cannot access any of this data.
 
@@ -26,7 +28,9 @@ What happens to the data after that is governed by the app or service the User c
 If the User has enabled Android backup on the device, Android may include the App's settings and game records in the User's own device backup (for example, Google's backup service). This backup is managed by Android and the backup service under the User's account; the Developer cannot access it.
 
 4. Permissions
-The App requests only the Internet permission, which it uses only for playing on OGS.
+The App requests the following permissions:
+- Internet (and checking the network state): used only for OGS.
+- Camera: used only while the User has the camera screen open to read a position from a board. The User can refuse it and use the rest of the App.
 
 5. Third-Party Services
 The App does not use advertising networks, analytics tools, crash reporting services, or SDKs that track user behavior. Apart from OGS when the User chooses to play there, no data is shared with third parties.
@@ -44,7 +48,7 @@ If you have any questions about this Privacy Policy, please contact the Develope
 ----------------------------------------------------------------
 
 GoAI プライバシーポリシー
-最終更新日: 2026年11月22日
+最終更新日: 2026年12月31日
 
 GoAI（以下「本アプリ」）は、Keiichi Tamai（以下「開発者」）が開発した Android アプリです。
 
@@ -54,6 +58,8 @@ GoAI（以下「本アプリ」）は、Keiichi Tamai（以下「開発者」）
 次のデータは、利用者の端末内の本アプリ専用の領域にだけ保存されます。
 - 設定: 盤の大きさ、ルール、コミ、置き石、思考時間、石の置き方など
 - 棋譜: 利用者が対局・読み込みした棋譜（利用者が入力した対局者名、解析結果の勝率・目数を含む）。過去の棋譜として保存されます
+
+利用者が局面を読み取るために写真やスクリーンショットを選んだとき、またはカメラで盤を撮ったときの画像は、すべて利用者の端末の中で処理します。画像はどこにも送らず、本アプリは保存もしません。読み取った局面だけが棋譜として残ります。
 
 開発者は、これらのデータにアクセスできません。
 
@@ -69,7 +75,9 @@ GoAI（以下「本アプリ」）は、Keiichi Tamai（以下「開発者」）
 利用者が端末で Android のバックアップを有効にしている場合、Android は本アプリの設定と棋譜を、利用者自身の端末のバックアップ（Google のバックアップなど）に含めることがあります。このバックアップは Android とバックアップサービスが利用者のアカウントで管理するもので、開発者はアクセスできません。
 
 4. 権限
-本アプリが要求する権限は、OGS での対局だけに使うインターネットの権限だけです。
+本アプリは次の権限を要求します。
+- インターネット（と通信状態の確認）: OGS のためだけに使います
+- カメラ: 盤を撮って局面を読み取る画面を開いている間だけ使います。許可しなくても、ほかの機能は使えます
 
 5. 第三者のサービス
 本アプリは、広告、アクセス解析、クラッシュレポート、利用者の行動を追跡する SDK を使いません。利用者が OGS で対局するときの OGS を除き、第三者とデータを共有しません。

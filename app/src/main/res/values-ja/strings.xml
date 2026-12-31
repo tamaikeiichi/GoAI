@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">囲碁棋譜解析+OGS</string>
+    <string name="app_name">囲碁棋譜解析 GoAI+OGS</string>
     <string name="pass">パス</string>
     <string name="pass_black">黒番パス</string>
     <string name="pass_white">白番パス</string>
@@ -216,4 +216,33 @@
     <string name="ogs_review_failed">レビューを始められませんでした: %1$s</string>
     <string name="ogs_review_chat_hint">レビューにメッセージ</string>
     <string name="ogs_review_move">ドラッグで動かす</string>
+    <string name="menu_import_image">写真・スクショから局面を読み込む</string>
+    <string name="menu_import_camera">カメラで撮って局面を読み込む</string>
+    <string name="import_title">画像から局面を読み込む</string>
+    <string name="import_hint">4つの丸を盤の四隅の交点に合わせ、路数を確かめてください</string>
+    <string name="import_failed">画像を読み込めませんでした</string>
+    <string name="import_recognize">読み取る</string>
+    <string name="camera_shutter">撮影</string>
+    <string name="position_source_image">読み込んだ画像</string>
+    <string name="position_hide_image">画像を閉じる</string>
+    <string name="position_show_image">画像</string>
+    <string name="position_hint">交点をタップすると、空き・黒・白の順に変わります。「?」は自信のない点です</string>
+    <string name="position_black_to_play">黒番</string>
+    <string name="position_white_to_play">白番</string>
+    <string name="position_captures_black">アゲハマの差: 黒 +%1$d</string>
+    <string name="position_captures_white">アゲハマの差: 白 +%1$d</string>
+    <string name="position_captures_even">アゲハマの差: なし</string>
+    <string name="position_captures_estimated">石の数と手番からの推定です</string>
+    <string name="position_captures_note">日本ルールの目数に使います</string>
+    <string name="position_captures_more_white">白のアゲハマを増やす</string>
+    <string name="position_captures_more_black">黒のアゲハマを増やす</string>
+    <string name="position_back">枠を直す</string>
+    <string name="position_done">完了</string>
+    <string name="position_no_liberties">印の付いた石に呼吸点がありません</string>
+    <string name="position_komi">コミ: %1$s</string>
+    <string name="position_komi_less">コミを減らす</string>
+    <string name="position_komi_more">コミを増やす</string>
+    <string name="searching_board">碁盤を探しています…</string>
+    <string name="position_captures_by_black">黒のアゲハマ: %1$d目</string>
+    <string name="position_captures_by_white">白のアゲハマ: %1$d目</string>
 </resources>

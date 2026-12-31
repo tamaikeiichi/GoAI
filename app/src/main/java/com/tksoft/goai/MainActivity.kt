@@ -43,6 +43,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.viewModels
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,7 +106,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -122,6 +127,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -151,6 +158,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -270,6 +278,12 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else -> return
+        }
+        // 盤の写真やスクショなら、局面を読み取る画面へ
+        if (uri != null && (intent.type ?: contentResolver.getType(uri))?.startsWith("image/") == true) {
+            setIntent(Intent(Intent.ACTION_MAIN).setClass(this, MainActivity::class.java))
+            vm.sharedImage = uri
+            return
         }
         val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
         if (uri == null && sharedText.isNullOrBlank()) return
@@ -400,6 +414,19 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
         vm.message?.let {
             snackbar.showSnackbar(it)
             vm.message = null
+        }
+    }
+
+    // 写真・スクショ・カメラからの局面の読み込み
+    val pickImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.importStep = ImportStep.Loading(uri)
+    }
+    LaunchedEffect(vm.sharedImage) {
+        vm.sharedImage?.let {
+            vm.sharedImage = null
+            showMenu = false
+            if (vm.ogsGame != null) vm.message = context.getString(R.string.ogs_no_ai_during_game)
+            else vm.importStep = ImportStep.Loading(it)
         }
     }
 
@@ -535,7 +562,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                             } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                                 // 背の低い画面 (横長) でもチャット欄が見えている所に収まるよう、高さを見える高さまでにする
                                 val reviewChatHeight = minOf(OGS_REVIEW_CHAT_HEIGHT_SIDE, maxHeight - 16.dp).coerceAtLeast(OGS_REVIEW_CHAT_MIN_HEIGHT)
-                                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                                val cardScroll = rememberScrollState()
+                                Column(modifier = Modifier.fillMaxSize().verticalScroll(cardScroll)) {
                                     // 終わった対局のチャット・レビュー中は、チャット欄の下に読み筋カードを続けて一緒にスクロールする
                                     if (afterChat) OgsAfterGameChat(
                                         vm, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(reviewChatHeight)
@@ -543,6 +571,8 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                                     PvCards(vm, compact = true)
                                     PvReplayNote(vm)
                                 }
+                                // 読み筋カードなどが下に隠れていれば知らせる
+                                ScrollMoreButton(cardScroll, Modifier.align(Alignment.BottomCenter))
                             }
                             // 横長の画面では、OGS の対局中は形勢グラフの上、下側の対局者の名前の右にチャット欄を置く
                             if (sidePanel && liveChat) {
@@ -584,8 +614,9 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 val screenHeight = maxHeight
                 // キーボードが出ても盤の大きさは変えず、下に足した余白の分だけスクロールしてチャットの入力欄を見せる
                 val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+                val pageScroll = rememberScrollState()
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    modifier = Modifier.fillMaxSize().verticalScroll(pageScroll)
                         // カードも盤も無い所をタップしたら、読み筋を見ていれば本譜に戻る
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.leavePv() },
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -622,6 +653,10 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     // bottomBar (とキーボード) に隠れる分をスクロールで見られるようにする
                     Spacer(modifier = Modifier.height(maxOf(innerPadding.calculateBottomPadding(), imeBottom)))
                 }
+                // 読み筋カードなどが下部バーの下に隠れていれば知らせる (対局中のチャット欄は残りの高さに合わせてあるので出さない)
+                if (!liveChat) ScrollMoreButton(
+                    pageScroll, Modifier.align(Alignment.BottomCenter).padding(bottom = innerPadding.calculateBottomPadding() + 4.dp),
+                )
                 // スクロールしても動かないよう、スクロールする列の外に重ねる。盤より上に描くので、重なった所のタップはこちらが受ける
                 FloatingMenuButton(
                     overBoard = boardBounds.overlaps(menuBounds),
@@ -656,6 +691,10 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 val ready = vm.engineStatus == EngineStatus.Ready && !vm.thinking
                 // OGS の対局中は、対局に使わない項目 (解析・棋譜の操作・書き出しなど) を薄くして押せなくする
                 val free = vm.ogsGame == null
+                MenuItem(Icons.Outlined.RestartAlt, text = { Text(stringResource(R.string.menu_reset)) }, enabled = free) {
+                    showMenu = false
+                    vm.reset()
+                }
                 // OGS (online-go.com) で人と対局する。ログインしていなければログイン画面、していればすぐ相手を探す
                 MenuItem(Icons.Outlined.Public, text = { Text(stringResource(R.string.ogs_play)) }, enabled = free) {
                     showMenu = false
@@ -699,6 +738,15 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     showMenu = false
                     showSettings = true
                 }
+                // 盤を撮るか、写真やスクショから局面を読み取る
+                MenuItem(Icons.Outlined.PhotoCamera, text = { Text(stringResource(R.string.menu_import_camera)) }, enabled = free && !vm.thinking) {
+                    showMenu = false
+                    vm.importStep = ImportStep.Camera
+                }
+                MenuItem(Icons.Outlined.Image, text = { Text(stringResource(R.string.menu_import_image)) }, enabled = free && !vm.thinking) {
+                    showMenu = false
+                    pickImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
                 // 解析・全て解析・本譜は bottomBar にもあるが、対局中は bottomBar から消えるので、メニューからいつでも使えるようにする
                 MenuItem(
                     { Icon(painterResource(if (vm.analyzing && !vm.autoAnalyzing) R.drawable.stop_circle_24px else R.drawable.network_intelligence_24px), null) },
@@ -719,10 +767,6 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                 MenuItem({ Icon(painterResource(R.drawable.undo_24px), null) }, text = { Text(stringResource(R.string.menu_main_line)) }, enabled = free) {
                     showMenu = false
                     vm.goToMainLine()
-                }
-                MenuItem(Icons.Outlined.RestartAlt, text = { Text(stringResource(R.string.menu_reset)) }, enabled = free) {
-                    showMenu = false
-                    vm.reset()
                 }
                 // 囲碁ではパスが着手の1つなので、盤上に置く手と同じく打てるときだけ
                 MenuItem(Icons.Outlined.SkipNext, text = { Text(stringResource(R.string.pass)) }, enabled = vm.canPlay) {
@@ -816,6 +860,19 @@ fun GameScreen(onAbout: () -> Unit, vm: GameViewModel = viewModel()) {
                     onAbout()
                 }
             }
+        }
+
+        vm.importStep?.let { step ->
+            PositionImport(
+                step,
+                komiFor = vm::komiForPosition,
+                onStep = { vm.importStep = it },
+                onError = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() },
+                onDone = { start, komi ->
+                    vm.importStep = null
+                    vm.loadPosition(start, komi)
+                },
+            )
         }
     }
 
@@ -2557,33 +2614,53 @@ private fun FullScreenMenu(onClose: () -> Unit, content: @Composable ColumnScope
             ) {
                 IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
             }
-            // 下にまだ項目があるときは下向きの矢印を出して、スクロールすれば続きがあると分かるようにする
-            // (矢印をタップすると下の端まで送る)
-            val scroll = rememberScrollState()
-            val menuScope = rememberCoroutineScope()
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scroll)
-                        .padding(horizontal = 8.dp),
-                    content = content
-                )
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = scroll.canScrollForward,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                ) {
-                    SmallFloatingActionButton(
-                        onClick = { menuScope.launch { scroll.animateScrollTo(scroll.maxValue) } },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.scroll_down))
-                    }
-                }
-            }
+            ScrollColumnWithMore(Modifier.weight(1f).fillMaxWidth(), Modifier.fillMaxWidth().padding(horizontal = 8.dp), content)
+        }
+    }
+}
+
+/**
+ * 縦にスクロールする欄。下にまだ項目があるときは下向きの矢印を出して、スクロールすれば続きがあると分かるようにする
+ * (矢印をタップすると下の端まで送る)
+ */
+@Composable
+fun ScrollColumnWithMore(modifier: Modifier, contentModifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Box(modifier) {
+        Column(modifier = Modifier.verticalScroll(scroll).then(contentModifier), content = content)
+        ScrollMoreButton(scroll, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
+    }
+}
+
+/**
+ * 下に続きがあるときだけ出す下向きの矢印。タップすると下の端まで送る。
+ * 画面の主な操作ではないので FAB ではなくアイコンボタンにする (M3 Expressive: 押すと形が変わり、弾んで出る)
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ScrollMoreButton(scroll: ScrollState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    // 余白がわずかにはみ出しているだけなら出さない
+    val slack = with(density) { 16.dp.roundToPx() }
+    val more by remember(scroll, slack) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > slack } }
+    // 文字を打っているあいだは、入力欄に重ならないように出さない
+    val typing = WindowInsets.ime.getBottom(density) > 0
+    val motion = MotionScheme.expressive()
+    AnimatedVisibility(
+        visible = more && !typing,
+        enter = scaleIn(motion.fastSpatialSpec(), initialScale = 0.6f) + fadeIn(motion.fastEffectsSpec()),
+        exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.6f) + fadeOut(motion.fastEffectsSpec()),
+        modifier = modifier,
+    ) {
+        FilledTonalIconButton(
+            onClick = { scope.launch { scroll.animateScrollTo(scroll.maxValue, motion.defaultSpatialSpec()) } },
+            shapes = IconButtonDefaults.shapes(),
+            // 内容の上に浮いていると分かるように影を付ける
+            modifier = Modifier.padding(4.dp).shadow(4.dp, CircleShape)
+                .size(IconButtonDefaults.smallContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
+        ) {
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.scroll_down))
         }
     }
 }
