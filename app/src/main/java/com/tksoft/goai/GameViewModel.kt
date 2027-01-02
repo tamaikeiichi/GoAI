@@ -177,6 +177,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         cancelRequested = true
         humanColor = null
         gtp.stopAnalysis()
+        // final_score は探索を何度も繰り返し、"stop" を送っても終わるまで読まれないので、別に止める
+        if (scoring) engine.setScoreCancelled(true)
     }
 
     /** AI が手を考え始めた時刻 (SystemClock.uptimeMillis)。思考時間の進み具合を出すため */
@@ -563,6 +565,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
     }
 
     fun stopGame() {
+        // AI が考えている途中なら読みも止める (止めないと、思考時間が終わるまで解析などのボタンが押せない)
+        if (thinking && !scoring) cancelThinking()
         humanColor = null
     }
 
@@ -950,11 +954,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
         beginThinking(isScoring = false)
         try {
             syncEngine(node.game)
+            if (cancelRequested) return
             val color = node.game.toPlay
             var played: String? = null
             var last: Analysis? = null
-            // キャンセルで止められるよう、kata-analyze と同じく途中で "stop" を送れる形で送る
-            val resp = gtp.analyze("kata-genmove_analyze ${color.gtp} interval 50") { line ->
+            // キャンセルで止められるよう、途中で "stop" を読む _cancellable で送る (kata-genmove_analyze は探索が終わるまで読まない)。
+            // このコマンドはエンジンの盤に手を打たないので、打った手は次の syncEngine で送る
+            val resp = gtp.analyze("kata-search_analyze_cancellable ${color.gtp} interval 50") { line ->
                 if (line.startsWith("play ")) played = line.removePrefix("play ").trim()
                 else AnalysisParser.parse(line, node.game.size)?.let { last = it }
             }
@@ -982,7 +988,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
             }
             // AI の手の後の局面の形勢も、AI の読み (最善手の値) で埋めておく
             best?.let { next.setEvaluation(it) }
-            engineGame = next.game
             currentNode = next
             noticeIfPass(next)
             saveKifu()
@@ -1038,11 +1043,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application), O
      */
     private suspend fun scorePosition(node: GoNode): GameResult? {
         syncEngine(node.game)
+        if (cancelRequested) return null
+        engine.setScoreCancelled(false)
         val score = gtp.send("final_score")
+        if (cancelRequested) return null
         // 死に石は final_status_list dead でも取れるが、そちらも内部で探索するので
         // 地の表示用の ownership から「相手の地の中にある石」として求める
         var ownership: List<Double>? = null
-        gtp.analyze("kata-search_analyze ${node.game.toPlay.gtp} interval 1000 ownership true") { line ->
+        gtp.analyze("kata-search_analyze_cancellable ${node.game.toPlay.gtp} interval 1000 ownership true") { line ->
             AnalysisParser.parse(line, node.game.size)?.ownershipBlack?.let { ownership = it }
         }
         val board = node.game.board

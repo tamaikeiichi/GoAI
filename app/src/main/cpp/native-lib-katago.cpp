@@ -15,6 +15,7 @@
 #include <chrono>
 
 #include "main.h"
+#include "program/playutils.h"
 
 #define LOG_TAG "GoAI_KataGo"
 
@@ -242,6 +243,11 @@ Java_com_tksoft_goai_KataGoEngine_nativeStop(JNIEnv* env, jobject thiz) {
         }
     }
     if (buf) buf->push_line("quit");
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_tksoft_goai_KataGoEngine_nativeSetScoreCancelled(JNIEnv*, jobject, jboolean cancelled) {
+    PlayUtils::scoreCancelled.store(cancelled == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT void JNICALL

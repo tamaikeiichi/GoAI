@@ -392,6 +392,8 @@ static SearchParams getNoiselessParams(const SearchParams& oldParams, int64_t nu
   return newParams;
 }
 
+std::atomic<bool> PlayUtils::scoreCancelled(false);
+
 ReportedSearchValues PlayUtils::getWhiteScoreValues(
   Search* bot,
   const Board& board,
@@ -413,7 +415,13 @@ ReportedSearchValues PlayUtils::getWhiteScoreValues(
 
   bot->setParams(newParams);
   bot->setPosition(pla,board,hist);
-  bot->runWholeSearch(pla);
+  //GoAI: allow final_score to be aborted
+  std::function<bool()> shouldStopEarly = []() { return scoreCancelled.load(); };
+  bot->runWholeSearch(pla,&shouldStopEarly);
+  if(scoreCancelled.load()) {
+    bot->setParams(oldParams);
+    throw ScoreCancelled();
+  }
 
   ReportedSearchValues values = bot->getRootValuesRequireSuccess();
   bot->setParams(oldParams);

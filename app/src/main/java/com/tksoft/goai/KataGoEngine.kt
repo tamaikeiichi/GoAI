@@ -28,6 +28,7 @@ class KataGoEngine {
     private external fun nativeStart(modelPath: String, configPath: String): Int
     private external fun nativeSendCommand(command: String)
     private external fun nativeStop()
+    private external fun nativeSetScoreCancelled(cancelled: Boolean)
     private external fun nativeSetWorkDir(path: String)
 
     fun start(workDir: String, modelPath: String, configPath: String) {
@@ -71,6 +72,12 @@ class KataGoEngine {
     fun sendCommand(command: String) {
         commandQueue.put(command)
     }
+
+    /**
+     * 実行中の final_score を途中でやめさせる (true)。GTP のコマンドは final_score が終わるまで読まれないので、フラグで直接伝える。
+     * 立てたままだと次の final_score もすぐ終わるので、送る前に false に戻すこと
+     */
+    fun setScoreCancelled(cancelled: Boolean) = nativeSetScoreCancelled(cancelled)
 
     fun stop() {
         commandQueue.put(quitCommand)

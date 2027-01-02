@@ -1477,7 +1477,13 @@ struct GTPEngine {
     else {
       int64_t numVisits = std::max(50, genmoveParams.numThreads * 10);
       //Try computing the lead for white
-      double lead = PlayUtils::computeLead(bot->getSearchStopAndWait(),NULL,board,hist,pla,numVisits,OtherGameProperties());
+      double lead = 0.0;
+      try {
+        lead = PlayUtils::computeLead(bot->getSearchStopAndWait(),NULL,board,hist,pla,numVisits,OtherGameProperties());
+      }
+      catch(const PlayUtils::ScoreCancelled&) {
+        //GoAI: aborted by the user. The caller discards the score, we only need to restore the state below.
+      }
 
       //Round lead to nearest integer or half-integer
       if(hist.rules.gameResultWillBeInteger())
